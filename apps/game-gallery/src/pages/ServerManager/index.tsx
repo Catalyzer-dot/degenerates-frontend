@@ -19,6 +19,7 @@ import {
   type ManagerState,
 } from '../../services/serverManager'
 import styles from './index.module.scss'
+import { ConfigContentEditor } from './ConfigContentEditor'
 
 const jobLabels = { running: '正在下载或更新', succeeded: '更新完成', failed: '更新失败' }
 const managerDownloadVersion = '1.0.11'
@@ -456,10 +457,11 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                 {editingConfig === app.appId && (
                   <div className={styles.configEditor}>
                     <strong>{configFile}</strong>
-                    <textarea
+                    <ConfigContentEditor
+                      key={`${app.appId}-${configFile}`}
+                      filename={configFile}
                       value={configContent}
-                      onChange={(event) => setConfigContent(event.target.value)}
-                      spellCheck={false}
+                      onChange={setConfigContent}
                     />
                     <div className={styles.actions}>
                       <button

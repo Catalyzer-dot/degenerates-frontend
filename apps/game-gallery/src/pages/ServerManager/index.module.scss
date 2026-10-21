@@ -190,6 +190,75 @@
     0.85rem/1.5 Consolas,
     monospace;
 }
+.configModeTabs {
+  display: flex;
+  gap: 0.5rem;
+}
+.activeMode {
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-color, #7c3aed);
+  color: #fff;
+}
+.configFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.65rem;
+  max-height: 420px;
+  overflow: auto;
+  padding-right: 0.25rem;
+}
+.configFields label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+.configFields input {
+  width: 100%;
+  padding: 0.55rem;
+  border: 1px solid rgba(124, 58, 237, 0.4);
+  border-radius: 6px;
+  background: #0d0d1c;
+  color: #fff;
+}
+.configGroups {
+  max-height: 520px;
+  overflow: auto;
+  display: grid;
+  gap: 1rem;
+}
+.configGroups fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid rgba(124, 58, 237, 0.3);
+  border-radius: 8px;
+}
+.configGroups .configFields {
+  max-height: none;
+  overflow: visible;
+}
+.configField label {
+  display: grid;
+  gap: 0.35rem;
+}
+.configField small {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.configField input[type='checkbox'] {
+  width: auto;
+  margin-right: 0.5rem;
+}
+.configSearch {
+  padding: 0.65rem;
+  background: #0d0d1c;
+  color: #fff;
+  border: 1px solid rgba(124, 58, 237, 0.4);
+  border-radius: 6px;
+}
 .card pre {
   max-height: 300px;
   overflow: auto;
