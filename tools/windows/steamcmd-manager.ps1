@@ -4,7 +4,7 @@
 )
 
 $ErrorActionPreference = 'Stop'
-$ManagerVersion = '1.0.10'
+$ManagerVersion = '1.0.11'
 $configPath = Join-Path $PSScriptRoot 'steamcmd-manager.json'
 $logDir = Join-Path $PSScriptRoot 'steamcmd-manager-logs'
 $script:steamProcess = $null
@@ -47,7 +47,7 @@ function Save-Config {
 
 if (Test-Path -LiteralPath $configPath) {
     $script:config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $config.token) { throw 'Configuration has no pairing token.' }
+    if (-not $script:config.token) { throw 'Configuration has no pairing token.' }
     foreach ($savedApp in @($script:config.apps)) {
         if (-not ($savedApp.PSObject.Properties.Name -contains 'configFile')) {
             $savedApp | Add-Member -MemberType NoteProperty -Name configFile -Value ''
@@ -445,13 +445,13 @@ try {
             } elseif ($path -match '^/api/apps/([1-9][0-9]*)/config/browse$' -and $request.HttpMethod -eq 'GET') {
                 Send-Json $context 200 @{ path = Browse-Config ([int]$Matches[1]) }
             } elseif ($path -match '^/api/apps/([1-9][0-9]*)/config$' -and $request.HttpMethod -eq 'GET') {
-                $config = Get-ConfigPath ([int]$Matches[1])
-                Send-Json $context 200 @{ file = $config.app.configFile; content = [IO.File]::ReadAllText($config.path, [Text.Encoding]::UTF8) }
+                $serverConfigFile = Get-ConfigPath ([int]$Matches[1])
+                Send-Json $context 200 @{ file = $serverConfigFile.app.configFile; content = [IO.File]::ReadAllText($serverConfigFile.path, [Text.Encoding]::UTF8) }
             } elseif ($path -match '^/api/apps/([1-9][0-9]*)/config$' -and $request.HttpMethod -eq 'PUT') {
-                $config = Get-ConfigPath ([int]$Matches[1])
+                $serverConfigFile = Get-ConfigPath ([int]$Matches[1])
                 $body = Read-Body $request
                 if ([string]$body.content -and ([string]$body.content).Length -gt 1048576) { throw 'Configuration file is too large.' }
-                [IO.File]::WriteAllText($config.path, [string]$body.content, [Text.UTF8Encoding]::new($false))
+                [IO.File]::WriteAllText($serverConfigFile.path, [string]$body.content, [Text.UTF8Encoding]::new($false))
                 Send-Json $context 200 (Public-State)
             } else {
                 Send-Json $context 404 @{ error = 'Unknown endpoint.' }
