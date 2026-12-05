@@ -22,7 +22,7 @@ import styles from './index.module.scss'
 import { ConfigContentEditor } from './ConfigContentEditor'
 
 const jobLabels = { running: '正在下载或更新', succeeded: '更新完成', failed: '更新失败' }
-const managerDownloadVersion = '1.0.11'
+const managerDownloadVersion = '1.0.12'
 const managerDownloadFile = `steamcmd-manager-v${managerDownloadVersion}.zip`
 
 export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) {
@@ -368,7 +368,10 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                       type="button"
                       disabled={busy || state.job?.status === 'running'}
                       onClick={() =>
-                        void run(() => updateServerApp(app.appId), `${app.name} 已开始下载／更新`)
+                        void run(
+                          () => updateServerApp(app.appId),
+                          `${app.name || app.appId} 已开始下载／更新`
+                        )
                       }
                     >
                       下载／更新
@@ -403,7 +406,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                     ) : (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || !!app.installIssue}
                         onClick={() =>
                           void run(
                             () => startServerApp(app.appId),
@@ -430,7 +433,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                   </div>
                 </div>
                 <p className={styles.serverStatus}>
-                  {app.running ? '● 服务运行中' : '○ 服务未运行'}
+                  {app.installIssue || (app.running ? '● 服务运行中' : '○ 服务未运行')}
                   {app.executable ? ` · ${app.executable}` : ''}
                 </p>
                 <div className={styles.configRow}>
@@ -438,7 +441,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                   <button
                     type="button"
                     className={styles.secondary}
-                    disabled={busy}
+                    disabled={busy || !!app.installIssue}
                     onClick={() => void chooseConfig(app.appId)}
                   >
                     选择配置
@@ -447,7 +450,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                     <button
                       type="button"
                       className={styles.secondary}
-                      disabled={busy}
+                      disabled={busy || !!app.installIssue}
                       onClick={() => void openConfig(app.appId)}
                     >
                       编辑配置

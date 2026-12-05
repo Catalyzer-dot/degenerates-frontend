@@ -5,6 +5,7 @@ export interface ServerApp {
   appId: number
   name: string
   folder: string
+  installIssue?: string | null
   running?: boolean
   executable?: string
   configFile?: string

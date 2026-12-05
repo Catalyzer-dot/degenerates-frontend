@@ -4,7 +4,7 @@
 )
 
 $ErrorActionPreference = 'Stop'
-$ManagerVersion = '1.0.11'
+$ManagerVersion = '1.0.12'
 $configPath = Join-Path $PSScriptRoot 'steamcmd-manager.json'
 $logDir = Join-Path $PSScriptRoot 'steamcmd-manager-logs'
 $script:steamProcess = $null
@@ -132,10 +132,28 @@ function Public-State {
         steamCmdPath = $script:config.steamCmdPath
         installRoot = $script:config.installRoot
         apps = @($script:config.apps | ForEach-Object {
-            $process = Find-RunningServer ([int]$_.appId)
+            $app = $_
+            $name = $app.name
+            $folder = $app.folder
+            $installIssue = $null
+            $installed = $null
+            try {
+                $installed = Get-AppTarget ([int]$app.appId)
+            } catch {
+                $installIssue = $_.Exception.Message
+            }
             $executable = $null
-            if ($process) { $executable = $process.Path }
-            [pscustomobject]@{ appId = $_.appId; name = $_.name; folder = $_.folder; running = ($null -ne $process); executable = $executable; configFile = $_.configFile }
+            $process = $null
+            if ($installed) {
+                $folder = $installed.folder
+                if (-not $name) { $name = $installed.name }
+                $process = Find-RunningServer ([int]$app.appId) $installed.target
+                if ($process) { $executable = $process.Path }
+            }
+            [pscustomobject]@{
+                appId = $app.appId; name = $name; folder = $folder; installIssue = $installIssue
+                running = ($null -ne $process); executable = $executable; configFile = $app.configFile
+            }
         })
         job = $job
     }
@@ -193,12 +211,12 @@ function Check-Folder([string]$folder) {
 }
 
 function Check-Settings([string]$steamCmdPath, [string]$installRoot) {
-    if (-not (Test-Path -LiteralPath $steamCmdPath -PathType Leaf) -or
+    if (-not $steamCmdPath -or -not (Test-Path -LiteralPath $steamCmdPath -PathType Leaf) -or
         [IO.Path]::GetFileName($steamCmdPath) -ine 'steamcmd.exe') {
-        throw 'SteamCMD path must point to an existing steamcmd.exe.'
+        throw '请在「安装目录」中选择 steamcmd.exe 并保存。'
     }
-    if (-not (Test-Path -LiteralPath $installRoot -PathType Container)) {
-        throw 'Install root does not exist.'
+    if (-not $installRoot -or -not (Test-Path -LiteralPath $installRoot -PathType Container)) {
+        throw '请在「安装目录」中选择已有的游戏安装根目录并保存。'
     }
 }
 
@@ -234,18 +252,17 @@ function Get-AppTarget([int]$appId) {
     if (-not $app) { throw 'App ID is not configured.' }
     Check-Settings $script:config.steamCmdPath $script:config.installRoot
     $resolved = Resolve-AppInstall $appId ([string]$app.folder)
-    if (-not $resolved.folder) { throw '请先下载一次服务器，让管理程序识别安装文件夹。' }
+    if (-not $resolved.folder) { throw '尚未识别安装文件夹。可点击「下载／更新」，或为此 App ID 填写已有的安装文件夹名。' }
     Check-Folder $resolved.folder
-    $root = [IO.Path]::GetFullPath($script:config.installRoot).TrimEnd('\')
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $root = [IO.Path]::GetFullPath($script:config.installRoot)
     $target = [IO.Path]::GetFullPath((Join-Path $root $resolved.folder))
-    if (-not $target.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Install folder is outside the configured root.' }
-    if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw 'Install folder does not exist. Download the server first.' }
-    return @{ app = $app; target = $target }
+    if (-not $target.StartsWith($root.TrimEnd($separator) + $separator, [StringComparison]::OrdinalIgnoreCase)) { throw 'Install folder is outside the configured root.' }
+    if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw "未找到安装文件夹「$($resolved.folder)」。请检查游戏安装根目录，或点击「下载／更新」。" }
+    return @{ app = $app; target = $target; folder = $resolved.folder; name = $resolved.manifest.name }
 }
 
-function Find-RunningServer([int]$appId) {
-    $resolved = Get-AppTarget $appId
-    $target = $resolved.target
+function Find-RunningServer([int]$appId, [string]$target) {
     $tracked = $null
     if ($script:serverProcesses.ContainsKey($appId)) { $tracked = Get-Process -Id $script:serverProcesses[$appId] -ErrorAction SilentlyContinue }
     if ($tracked) { return $tracked }
@@ -286,7 +303,7 @@ function Browse-Config([int]$appId) {
 
 function Start-Server([int]$appId) {
     $resolved = Get-AppTarget $appId
-    $existing = Find-RunningServer $appId
+    $existing = Find-RunningServer $appId $resolved.target
     if ($existing) { throw 'Server is already running.' }
     $exe = Find-ServerExecutable $resolved.target
     if (-not $exe) { throw '找不到服务器可执行文件。请在安装目录中放置包含 server 或 dedicated 的 exe。' }
@@ -297,7 +314,7 @@ function Start-Server([int]$appId) {
 
 function Stop-Server([int]$appId) {
     $resolved = Get-AppTarget $appId
-    $process = Find-RunningServer $appId
+    $process = Find-RunningServer $appId $resolved.target
     if ($process) {
         & taskkill.exe /PID $process.Id /T /F | Out-Null
         if (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) { Stop-Process -Id $process.Id -Force }

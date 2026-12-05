@@ -1,6 +1,6 @@
 # Windows 本机 SteamCMD 管理程序
 
-当前版本：`1.0.11`。压缩包文件名：`steamcmd-manager-v1.0.11.zip`。
+当前版本：`1.0.12`。压缩包文件名：`steamcmd-manager-v1.0.12.zip`。
 
 此方案由 `game-gallery` 网页直接调用**同一台 Windows 机器**的 `127.0.0.1:17864`。网站后端无需部署新接口。只能在安装 SteamCMD 的 Windows 服务器的浏览器中使用下载和更新功能。
 
@@ -8,7 +8,7 @@
 2. 双击 `start-steamcmd-manager.bat`。首次运行会创建 `steamcmd-manager.json`，并在窗口中显示配对密钥。保持该窗口运行。
 3. 在**这台 Windows 服务器**的浏览器打开 `https://degenerates.site/game-gallery/server-manager`，输入配对密钥。如果浏览器提示访问本地网络，请允许。
 4. 程序会自动探测常见的 SteamCMD 和 `steamapps\common` 目录；也可以在网页中点击“浏览”使用 Windows 原生文件/文件夹选择器。
-5. 添加游戏服务器时只需填写专用服务器 App ID。游戏名称和安装文件夹可以留空，首次下载完成后会从 Steam 的 `appmanifest_<AppID>.acf` 自动识别并回写；已有存档也可以手动填写原有文件夹名。
+5. 添加游戏服务器时只需填写专用服务器 App ID。保存后在列表中点击“下载／更新”。使用 SteamCMD 默认的 `steamapps\common` 根目录时，管理程序会从 Steam 的 `appmanifest_<AppID>.acf` 识别安装文件夹和名称。已有安装也可以填写原有文件夹名。识别到目录后即可启动服务器或选择配置文件。
 
 默认路径：
 
