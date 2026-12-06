@@ -4,7 +4,7 @@
 )
 
 $ErrorActionPreference = 'Stop'
-$ManagerVersion = '1.0.12'
+$ManagerVersion = '1.0.13'
 $configPath = Join-Path $PSScriptRoot 'steamcmd-manager.json'
 $logDir = Join-Path $PSScriptRoot 'steamcmd-manager-logs'
 $script:steamProcess = $null
@@ -97,10 +97,14 @@ function Refresh-Job {
             $job.status = 'succeeded'
             if ($job.autoFolder) {
                 $app = @($script:config.apps | Where-Object { $_.appId -eq $job.appId }) | Select-Object -First 1
-                $resolved = Resolve-AppInstall $job.appId ''
-                if ($app -and $resolved.manifest) {
-                    $app.folder = $resolved.manifest.folder
-                    if ([string]::IsNullOrWhiteSpace([string]$app.name) -and $resolved.manifest.name) { $app.name = $resolved.manifest.name }
+                try {
+                    $resolved = Resolve-AppInstall $job.appId ''
+                    if ($app -and $resolved.folder) {
+                        $app.folder = $resolved.folder
+                        if (-not $app.name -and $resolved.manifest.name) { $app.name = $resolved.manifest.name }
+                    }
+                } catch {
+                    $job.output += "`n$($_.Exception.Message)"
                 }
             }
         } else {
@@ -203,10 +207,11 @@ function Browse-Path([string]$kind) {
 }
 
 function Check-Folder([string]$folder) {
-    if ($folder -notmatch '^[A-Za-z0-9 _.-]{1,64}$' -or $folder -in @('.', '..') -or
+    if ([string]::IsNullOrWhiteSpace($folder) -or $folder.Length -gt 255 -or
+        $folder -match '[<>:"/\\|?*\x00-\x1F]' -or
         $folder.EndsWith('.') -or $folder.EndsWith(' ') -or
-        $folder -match '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)') {
-        throw 'Folder name must be a single Windows folder without special characters.'
+        $folder -match '^(?i:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)') {
+        throw '安装文件夹名只能填写一级目录名，例如「帕鲁 (Server)」。请在「安装目录」中选择它的上一级目录。'
     }
 }
 
@@ -220,22 +225,85 @@ function Check-Settings([string]$steamCmdPath, [string]$installRoot) {
     }
 }
 
-function Read-AppManifest([string]$appManifestPath) {
+function Read-AppManifest([string]$appManifestPath, [int]$appId) {
     if (-not (Test-Path -LiteralPath $appManifestPath -PathType Leaf)) { return $null }
     $text = Get-Content -LiteralPath $appManifestPath -Raw -Encoding UTF8
+    $idMatch = [regex]::Match($text, '(?im)^\s*"appid"\s+"([^"]+)"')
+    if ($idMatch.Success -and $idMatch.Groups[1].Value -ne [string]$appId) { return $null }
     $nameMatch = [regex]::Match($text, '(?m)^\s*"name"\s+"([^"]+)"')
     $installdirMatch = [regex]::Match($text, '(?m)^\s*"installdir"\s+"([^"]+)"')
-    if (-not $installdirMatch.Success) { return $null }
+    if (-not ($installdirMatch.Success -or $idMatch.Success)) { return $null }
     $name = ''
     if ($nameMatch.Success) { $name = $nameMatch.Groups[1].Value }
     return @{ name = $name; folder = $installdirMatch.Groups[1].Value }
 }
 
+# Older managers could save the full installdir from a SteamCMD manifest.
+function Get-InstallFolderName([string]$value, [string]$root) {
+    if ($value.StartsWith('\\\\') -or -not $value.StartsWith('\\')) {
+        $value = $value.Replace('\\', '\')
+    }
+    if ([IO.Path]::IsPathRooted($value)) {
+        $path = [IO.Path]::GetFullPath($value).TrimEnd([IO.Path]::DirectorySeparatorChar)
+        $parent = [IO.Path]::GetDirectoryName($path)
+        if (-not $parent -or $parent.TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $root.TrimEnd([IO.Path]::DirectorySeparatorChar)) {
+            throw 'Steam 记录的安装位置不在当前游戏安装根目录下。请在「安装目录」中选择游戏文件夹的上一级目录。'
+        }
+        $value = [IO.Path]::GetFileName($path)
+    }
+    Check-Folder $value
+    return $value
+}
+
 function Resolve-AppInstall([int]$appId, [string]$folder) {
-    if ($folder) { return @{ folder = $folder; manifest = $null } }
-    $steamApps = Split-Path $script:config.installRoot -Parent
-    $manifest = Read-AppManifest (Join-Path $steamApps "appmanifest_$appId.acf")
-    if ($manifest) { return @{ folder = $manifest.folder; manifest = $manifest } }
+    $root = [IO.Path]::GetFullPath($script:config.installRoot)
+    if ($folder) { return @{ folder = Get-InstallFolderName $folder $root; manifest = $null } }
+
+    $file = "appmanifest_$appId.acf"
+    $library = (Get-Item -LiteralPath $root).Parent
+    $steamApps = Join-Path (Split-Path $script:config.steamCmdPath -Parent) 'steamapps'
+    $locations = @($steamApps)
+    if ($library) { $locations = @($library.FullName, $steamApps) | Select-Object -Unique }
+    $found = @{}
+    $issue = $null
+    foreach ($location in $locations) {
+        $manifest = Read-AppManifest (Join-Path $location $file) $appId
+        if (-not $manifest.folder) { continue }
+        # Relative names in a separate SteamCMD library belong to that library's common directory.
+        if ($location -eq $steamApps -and $location -ne $library.FullName -and
+            -not [IO.Path]::IsPathRooted($manifest.folder)) { continue }
+        try {
+            $candidate = Get-InstallFolderName $manifest.folder $root
+        } catch {
+            $issue = $_.Exception.Message
+            continue
+        }
+        $item = Get-Item -LiteralPath (Join-Path $root $candidate) -ErrorAction SilentlyContinue
+        if ($item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $found[$candidate] = $manifest
+        }
+    }
+
+    # force_install_dir can keep the manifest in the installation's own steamapps.
+    foreach ($child in (Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
+        if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $manifest = Read-AppManifest (Join-Path $child.FullName "steamapps\$file") $appId
+        if (-not $manifest) {
+            if ($found.ContainsKey($child.Name)) { continue }
+            $marker = Get-Item -LiteralPath (Join-Path $child.FullName 'steam_appid.txt') -ErrorAction SilentlyContinue
+            if (-not $marker -or $marker.PSIsContainer -or $marker.Length -gt 64 -or
+                ($marker.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                ([string](Get-Content -LiteralPath $marker.FullName -Raw)).Trim() -ne [string]$appId) { continue }
+        }
+        Check-Folder $child.Name
+        if (-not $found.ContainsKey($child.Name) -or $manifest.name) { $found[$child.Name] = $manifest }
+    }
+    if ($found.Count -gt 1) { throw "找到多个 App ID $appId 的安装。请在「添加服务器」中填写要管理的安装文件夹名。" }
+    if ($found.Count -eq 1) {
+        $candidate = @($found.Keys)[0]
+        return @{ folder = $candidate; manifest = $found[$candidate] }
+    }
+    if ($issue) { throw $issue }
     return @{ folder = ''; manifest = $null }
 }
 
@@ -252,7 +320,7 @@ function Get-AppTarget([int]$appId) {
     if (-not $app) { throw 'App ID is not configured.' }
     Check-Settings $script:config.steamCmdPath $script:config.installRoot
     $resolved = Resolve-AppInstall $appId ([string]$app.folder)
-    if (-not $resolved.folder) { throw '尚未识别安装文件夹。可点击「下载／更新」，或为此 App ID 填写已有的安装文件夹名。' }
+    if (-not $resolved.folder) { throw '未找到对应的 Steam 安装清单。请检查游戏安装根目录，或为此 App ID 填写已有的安装文件夹名。' }
     Check-Folder $resolved.folder
     $separator = [IO.Path]::DirectorySeparatorChar
     $root = [IO.Path]::GetFullPath($script:config.installRoot)
@@ -333,10 +401,10 @@ function Start-Update([int]$appId) {
     $resolved = Resolve-AppInstall $appId ([string]$app.folder)
     if ($resolved.folder) { Check-Folder $resolved.folder }
 
-    $root = [IO.Path]::GetFullPath($script:config.installRoot).TrimEnd('\')
+    $root = [IO.Path]::GetFullPath($script:config.installRoot)
     $target = [IO.Path]::GetFullPath($script:config.installRoot)
     if ($resolved.folder) { $target = [IO.Path]::GetFullPath((Join-Path $root $resolved.folder)) }
-    if ($target -ne $root -and -not $target.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    if ($target -ne $root -and -not $target.StartsWith($root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Install folder is outside the configured root.'
     }
     if (Test-Path -LiteralPath $target) {
@@ -436,7 +504,14 @@ try {
                 if ($folder) { Check-Folder $folder }
                 $other = @($script:config.apps | Where-Object { $folder -and $_.folder -ieq $folder -and $_.appId -ne [int]$id })
                 if ($other.Count -gt 0) { throw 'This folder is already assigned to another App ID.' }
-                $script:config.apps = @($script:config.apps | Where-Object { $_.appId -ne [int]$id }) + @([pscustomobject]@{ appId = [int]$id; name = $appName.Trim(); folder = $folder })
+                $saved = $script:config.apps | Where-Object { $_.appId -eq [int]$id } | Select-Object -First 1
+                if ($saved) {
+                    if ($appName) { $saved.name = $appName }
+                    if ($folder -and $folder -ine $saved.folder) { $saved.configFile = '' }
+                    $saved.folder = $folder
+                } else {
+                    $script:config.apps += @([pscustomobject]@{ appId = [int]$id; name = $appName; folder = $folder; configFile = '' })
+                }
                 Save-Config
                 Send-Json $context 200 (Public-State)
             } elseif ($path -match '^/api/apps/([1-9][0-9]*)$' -and $request.HttpMethod -eq 'DELETE') {

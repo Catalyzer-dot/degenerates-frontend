@@ -22,7 +22,7 @@ import styles from './index.module.scss'
 import { ConfigContentEditor } from './ConfigContentEditor'
 
 const jobLabels = { running: '正在下载或更新', succeeded: '更新完成', failed: '更新失败' }
-const managerDownloadVersion = '1.0.12'
+const managerDownloadVersion = '1.0.13'
 const managerDownloadFile = `steamcmd-manager-v${managerDownloadVersion}.zip`
 
 export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) {
@@ -318,7 +318,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     maxLength={100}
-                    placeholder="可选，下载后自动识别"
+                    placeholder="可选，按 App ID 自动识别"
                   />
                 </label>
                 <label>
@@ -336,13 +336,13 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                   <input
                     value={folder}
                     onChange={(event) => setFolder(event.target.value)}
-                    maxLength={64}
-                    placeholder="可选，下载后自动识别"
+                    maxLength={255}
+                    placeholder="可选，按 App ID 自动识别"
                   />
                 </label>
                 <p className={styles.hint}>
-                  只填写 App ID 即可下载；名称和文件夹会从 Steam
-                  下载结果自动识别。已有存档可手动填写文件夹名；更新前先关闭游戏服务器。
+                  已安装的服务器只需填写专用服务器 App ID
+                  并保存，即可在游戏安装根目录中查找。找到多份安装时，请填写要管理的文件夹名。
                 </p>
                 <button type="submit" disabled={busy}>
                   保存游戏
@@ -360,7 +360,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                   <div>
                     <h3>{app.name || `App ID ${app.appId}`}</h3>
                     <p>
-                      App ID {app.appId} · {app.folder || '下载后自动识别安装文件夹'}
+                      App ID {app.appId} · {app.folder || '待识别安装文件夹'}
                     </p>
                   </div>
                   <div className={styles.actions}>
