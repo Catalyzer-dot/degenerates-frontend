@@ -28,11 +28,14 @@ export interface NetworkToolQuickInstall {
   readonly suffix: string
 }
 
+export type NetworkToolIconKind = 'router' | 'network'
+
 export interface NetworkTool {
   readonly id: string
   readonly name: string
   readonly repoSlug: string
   readonly latestVersion: string
+  readonly icon: NetworkToolIconKind
   readonly accent: string
   readonly summary: string
   readonly environmentTags: readonly string[]
@@ -57,9 +60,8 @@ export const NETWORK_TOOLS_SECTION: NetworkToolsSectionMeta = {
   eyebrow: 'NETWORK TOOLS',
   title: '网络工具专区',
   cardTitle: 'Network Tools',
-  cardDescription:
-    'Transparent router gateway and local network utilities with firmware downloads.',
-  subtitle: '自研路由与局域网网络工具合集，下载直链自动同步最新稳定版本。',
+  cardDescription: 'Curated networking, connectivity, and traffic utilities with direct downloads.',
+  subtitle: '实用网络连通、流量分流与诊断工具合集，直链同步最新稳定版本。',
   accent: '#38bdf8',
 }
 
@@ -75,6 +77,7 @@ export const networkTools: readonly NetworkTool[] = [
     name: 'NRouter',
     repoSlug: 'merlin-anyconnect-router',
     latestVersion: NROUTER_LATEST_VERSION,
+    icon: 'router',
     accent: '#38bdf8',
     summary:
       '面向华硕梅林 ARM64 路由器（如 RT-AX86U）的轻量化单二进制全屋透明代理与智能分流网关插件，内嵌 AnyConnect SSL VPN 引擎、订阅代理内核与局域网 :9090 Web 控制台，无需额外安装其他代理依赖。',

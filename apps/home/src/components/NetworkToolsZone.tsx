@@ -4,6 +4,7 @@ import {
   networkTools,
   type NetworkTool,
   type NetworkToolDownload,
+  type NetworkToolIconKind,
 } from '../data/networkTools'
 import { HOME_PATH } from '../routes'
 
@@ -43,6 +44,29 @@ function RouterIcon() {
       <path d="M20.66 4.34a8 8 0 0 0-11.31 0" />
     </svg>
   )
+}
+
+function GlobeNetworkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <ellipse cx="12" cy="12" rx="4" ry="9" />
+      <path d="M3.6 9h16.8" />
+      <path d="M3.6 15h16.8" />
+    </svg>
+  )
+}
+
+function ToolIcon({ kind }: { kind: NetworkToolIconKind }) {
+  return kind === 'router' ? <RouterIcon /> : <GlobeNetworkIcon />
 }
 
 function LockIcon() {
@@ -181,7 +205,7 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
       <div className="tool-card-header">
         <div className="tool-identity">
           <div className="tool-icon">
-            <RouterIcon />
+            <ToolIcon kind={tool.icon} />
           </div>
           <div className="tool-title-block">
             <div className="tool-title-row">

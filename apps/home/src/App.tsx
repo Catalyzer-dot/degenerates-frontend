@@ -75,12 +75,10 @@ const apps = [
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <rect x="2" y="14" width="20" height="7" rx="2" />
-        <path d="M6.01 17.5h.01" />
-        <path d="M10.01 17.5h.01" />
-        <path d="M15 10v4" />
-        <path d="M17.84 7.17a4 4 0 0 0-5.66 0" />
-        <path d="M20.66 4.34a8 8 0 0 0-11.31 0" />
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3.6 9h16.8" />
+        <path d="M3.6 15h16.8" />
       </svg>
     ),
     color: NETWORK_TOOLS_SECTION.accent,

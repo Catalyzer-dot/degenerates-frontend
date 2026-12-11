@@ -19,13 +19,15 @@ const RFC1918_IPV4_RE =
   /\b(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})\b/
 const CJK_RE = /[\u4e00-\u9fff]/
 
-test('network tools section has English home card metadata and subpage metadata', () => {
+test('network tools section has broad English home card metadata and subpage metadata', () => {
   assert.equal(NETWORK_TOOLS_SECTION.cardTitle, 'Network Tools')
   assert.ok(NETWORK_TOOLS_SECTION.cardDescription.length > 0)
   assert.equal(CJK_RE.test(NETWORK_TOOLS_SECTION.cardTitle), false)
   assert.equal(CJK_RE.test(NETWORK_TOOLS_SECTION.cardDescription), false)
+  assert.equal(/\b(?:router|firmware)\b/i.test(NETWORK_TOOLS_SECTION.cardDescription), false)
   assert.equal(NETWORK_TOOLS_SECTION.title, '网络工具专区')
   assert.ok(NETWORK_TOOLS_SECTION.subtitle.length > 0)
+  assert.equal(NETWORK_TOOLS_SECTION.subtitle.includes('路由'), false)
   assert.ok(networkTools.length >= 1)
 })
 
