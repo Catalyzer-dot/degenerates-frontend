@@ -1,4 +1,6 @@
+import type { CSSProperties } from 'react'
 import { LoginButton, SettingsButton } from '@degenerates/ui'
+import { NetworkToolsZone } from './components/NetworkToolsZone'
 
 const DEV_PORTS: Record<string, number> = {
   '/game-gallery/': 5173,
@@ -52,27 +54,31 @@ export default function App() {
         <p className="subtitle">A collection of tools built for fun.</p>
       </header>
 
-      <nav className="grid">
-        {apps.map((app) => (
-          <a
-            key={app.href}
-            href={resolveHref(app.href)}
-            className="card"
-            style={{ '--accent': app.color } as React.CSSProperties}
-          >
-            <div className="card-icon">{app.icon}</div>
-            <div className="card-body">
-              <h2>{app.title}</h2>
-              <p>{app.description}</p>
-            </div>
-            <div className="card-arrow">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M5 12h14M12 5l7 7-7 7" />
-              </svg>
-            </div>
-          </a>
-        ))}
-      </nav>
+      <main className="main-content">
+        <nav className="grid" aria-label="Applications">
+          {apps.map((app) => (
+            <a
+              key={app.href}
+              href={resolveHref(app.href)}
+              className="card"
+              style={{ '--accent': app.color } as CSSProperties}
+            >
+              <div className="card-icon">{app.icon}</div>
+              <div className="card-body">
+                <h2>{app.title}</h2>
+                <p>{app.description}</p>
+              </div>
+              <div className="card-arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </div>
+            </a>
+          ))}
+        </nav>
+
+        <NetworkToolsZone />
+      </main>
 
       <footer className="footer">
         <p>degenerates.site</p>
