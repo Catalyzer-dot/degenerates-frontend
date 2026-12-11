@@ -160,10 +160,21 @@ export const SteamSearch: React.FC<SteamSearchProps> = ({ onAddGame, onClose }) 
   }
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.modal}>
-        <button onClick={onClose} className={styles.closeBtn}>
-          <X size={24} />
+    <div className={styles.overlay} onClick={onClose}>
+      <div
+        className={styles.modal}
+        role="dialog"
+        aria-modal="true"
+        aria-label="从 Steam 搜索游戏"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          className={styles.closeBtn}
+          aria-label="关闭搜索弹窗"
+        >
+          <X size={20} />
         </button>
 
         <h2 className={styles.title}>从 Steam 搜索游戏</h2>

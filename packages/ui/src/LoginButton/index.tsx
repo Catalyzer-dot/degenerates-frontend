@@ -271,7 +271,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
               >
                 {isGeneratingInvite ? (
                   <>
-                    <Loader2 className="animate-spin" size={18} />
+                    <Loader2 className={styles.spinner} size={16} />
                     处理中...
                   </>
                 ) : (
@@ -377,7 +377,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
                   value={inviteCode}
                   onChange={(e) => setInviteCode(formatInviteCode(e.target.value))}
                   disabled={isSubmitting}
-                  className={styles.inputFull}
+                  className={`${styles.inputFull} ${styles.inviteCodeInput}`}
                   autoCapitalize="characters"
                   autoCorrect="off"
                 />
@@ -422,7 +422,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
           <button type="submit" disabled={isSubmitting} className={styles.btnLoginFull}>
             {isSubmitting ? (
               <>
-                <Loader2 className="animate-spin" size={18} />
+                <Loader2 className={styles.spinner} size={16} />
                 {authMode === 'login' ? '登录中...' : '注册中...'}
               </>
             ) : (

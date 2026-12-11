@@ -1,47 +1,51 @@
 :root {
-  /* === Retro-Futurism / Creative Color Palette === */
-  --bg-color: #0f0f23;
-  --bg-surface: #161633;
-  --panel-bg: rgba(22, 22, 51, 0.75);
-  --card-bg: rgba(39, 39, 59, 0.5);
-  --card-border: rgba(124, 58, 237, 0.2);
-  --text-primary: #e2e8f0;
+  /* === Precision Obsidian Dark Palette === */
+  --bg-color: #08090c;
+  --bg-surface: #0f1117;
+  --panel-bg: #12141a;
+  --card-bg: #12141a;
+  --card-border: rgba(255, 255, 255, 0.08);
+  --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --accent-color: #7c3aed;
-  --accent-light: #a78bfa;
-  --accent-glow: rgba(124, 58, 237, 0.5);
+  --accent-color: #5e6ad2;
+  --accent-light: #9aa5ff;
+  --accent-glow: rgba(94, 106, 210, 0.28);
   --accent-rose: #f43f5e;
-  --accent-rose-glow: rgba(244, 63, 94, 0.4);
+  --accent-rose-glow: rgba(244, 63, 94, 0.25);
 
-  /* Status colors with neon feel */
+  /* Semantic status colors */
   --status-playing: #34d399;
-  --status-playing-glow: rgba(52, 211, 153, 0.4);
+  --status-playing-glow: rgba(52, 211, 153, 0.24);
   --status-queueing: #fbbf24;
-  --status-queueing-glow: rgba(251, 191, 36, 0.4);
+  --status-queueing-glow: rgba(251, 191, 36, 0.24);
   --status-completion: #38bdf8;
-  --status-completion-glow: rgba(56, 189, 248, 0.4);
+  --status-completion-glow: rgba(56, 189, 248, 0.24);
   --status-dropped: #ef4444;
 
-  /* Neon glow utilities */
-  --neon-purple: 0 0 10px rgba(124, 58, 237, 0.3), 0 0 30px rgba(124, 58, 237, 0.15);
-  --neon-rose: 0 0 10px rgba(244, 63, 94, 0.3), 0 0 30px rgba(244, 63, 94, 0.15);
-  --neon-purple-strong: 0 0 15px rgba(124, 58, 237, 0.5), 0 0 40px rgba(124, 58, 237, 0.25);
+  /* Hairline borders */
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-glow: rgba(255, 255, 255, 0.16);
 
-  /* Border */
-  --border-color: rgba(124, 58, 237, 0.15);
-  --border-glow: rgba(124, 58, 237, 0.3);
+  /* Shared UI triggers */
+  --ui-trigger-bg: #14161b;
+  --ui-trigger-border: rgba(255, 255, 255, 0.1);
+  --ui-trigger-hover-bg: #1c1f27;
 
   /* Typography */
-  font-family:
-    'Nunito',
-    system-ui,
-    -apple-system,
+  --font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
     sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+
+  font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
   color-scheme: dark;
   background-color: var(--bg-color);
   color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -58,51 +62,28 @@ body {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   position: relative;
-}
-
-/* Subtle scanline overlay for retro-futurism feel */
-body::after {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
-  z-index: 9998;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.03) 2px,
-    rgba(0, 0, 0, 0.03) 4px
-  );
-  opacity: 0.4;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body::after {
-    display: none;
-  }
+  background:
+    radial-gradient(ellipse 80% 45% at 50% -18%, rgba(94, 106, 210, 0.07), transparent),
+    var(--bg-color);
 }
 
 #root {
   width: 100%;
-  max-width: 1920px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 1.5rem 2rem;
+  padding: 0 1.75rem 1.5rem;
 }
 
 @media (max-width: 768px) {
   #root {
-    padding: 1rem;
+    padding: 0 1rem 1rem;
     max-width: 100%;
   }
 }
 
 @media (max-width: 480px) {
   #root {
-    padding: 0.75rem;
+    padding: 0 0.75rem 0.75rem;
   }
 }
 
@@ -110,24 +91,19 @@ body::after {
   animation: spin 1s linear infinite;
 }
 
-/* Mobile touch optimization */
+/* Mobile touch optimization (without forcing oversized dimensions on compact controls/links) */
 @media (max-width: 768px) {
   button,
   a,
-  [role='button'] {
-    touch-action: manipulation;
-    min-height: 44px;
-    min-width: 44px;
-  }
-
-  * {
-    -webkit-overflow-scrolling: touch;
-  }
-
+  [role='button'],
   input,
   textarea,
   select {
     touch-action: manipulation;
+  }
+
+  * {
+    -webkit-overflow-scrolling: touch;
   }
 }
 
@@ -146,17 +122,17 @@ select {
 }
 
 select option {
-  background-color: #161633;
-  color: #e2e8f0;
+  background-color: #12141a;
+  color: #f1f5f9;
   padding: 8px 12px;
 }
 
 select option:hover {
-  background-color: #27273b;
+  background-color: #1c202a;
 }
 
 select option:checked,
 select option:focus {
-  background-color: #7c3aed;
+  background-color: #5e6ad2;
   color: #fff;
 }

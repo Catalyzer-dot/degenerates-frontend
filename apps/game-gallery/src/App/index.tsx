@@ -13,6 +13,8 @@ import {
   CheckCircle,
   PackageOpen,
   Plus,
+  LogIn,
+  SettingsIcon,
   GamesIcon,
   PlaygroundIcon,
   LogoIcon,
@@ -34,7 +36,6 @@ import { useToast } from '../hooks/useToast'
 import { useHighlight } from '../hooks/useHighlight'
 import { useGamesGrouping } from '../hooks/useGamesGrouping'
 import { useGameSearch } from '../hooks/useGameSearch'
-import { useMasonry } from '../hooks/useMasonry'
 
 // 懒加载重组件（命名导出转换为默认导出）
 const MiniGames = lazy(() =>
@@ -115,8 +116,6 @@ function HomePage() {
   const groupedGames = useGamesGrouping(games)
   const searchResults = useGameSearch(games, searchTerm)
   const currentGames = groupedGames[activeTab]
-  const { columns, distribute } = useMasonry()
-  const masonryColumns = distribute(currentGames)
 
   // IntersectionObserver ref
   const observerTarget = useRef<HTMLDivElement>(null)
@@ -650,13 +649,29 @@ function HomePage() {
     }
   }, [activeTab, isLoadingMore, loadMoreGames])
 
+  const handleOpenSteamSearch = () => {
+    if (!isAuthenticated) {
+      showToast('请先点击右上角设置按钮登录')
+      return
+    }
+    setShowSteamSearch(true)
+  }
+
   return (
     <div className={styles.app}>
       <header className={styles.header}>
-        <h1>
-          <LogoIcon size={32} className={styles.logoIcon} />
-          GameGallery
-        </h1>
+        <div className={styles.brandGroup}>
+          <a href="/" className={styles.homeLink} title="返回主站">
+            ← Degenerates
+          </a>
+          <span className={styles.brandSep} aria-hidden="true">
+            /
+          </span>
+          <h1>
+            <LogoIcon size={26} className={styles.logoIcon} />
+            <span>Game Gallery</span>
+          </h1>
+        </div>
         <div className={styles.headerActions}>
           <SearchBar
             value={searchTerm}
@@ -670,42 +685,48 @@ function HomePage() {
         </div>
       </header>
 
-      {/* Main Tabs: Games / Playground as peers */}
+      {/* Main Tabs: 游戏库 / 游乐场 / 服务器 */}
       <div className={styles.mainTabs}>
         <button
+          type="button"
           onClick={() => setMainTab('steamgames')}
           className={classNames(styles.mainTab, {
             [styles.mainTabActive]: mainTab === 'steamgames',
           })}
         >
-          <GamesIcon size={18} />
-          Games
+          <GamesIcon size={17} />
+          游戏库
         </button>
         <button
+          type="button"
           onClick={() => setMainTab('playground')}
           className={classNames(styles.mainTab, {
             [styles.mainTabActive]: mainTab === 'playground',
           })}
         >
-          <PlaygroundIcon size={18} />
-          Playground
+          <PlaygroundIcon size={17} />
+          游乐场
         </button>
         <button
+          type="button"
           onClick={() => setMainTab('server')}
           className={classNames(styles.mainTab, {
             [styles.mainTabActive]: mainTab === 'server',
           })}
         >
-          <PackageOpen size={18} />
+          <PackageOpen size={17} />
           服务器
         </button>
       </div>
 
-      {/* Status filters (only when Games tab active) */}
+      {/* Status filters (only when 游戏库 tab active) */}
       {mainTab === 'steamgames' && (
         <div className={styles.filterBar}>
-          <div className={styles.statusFilters}>
+          <div className={styles.statusFilters} role="tablist" aria-label="游戏状态筛选">
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'playing'}
               data-status="playing"
               onClick={() => setActiveTab('playing')}
               className={classNames(styles.filterBtn, {
@@ -713,11 +734,14 @@ function HomePage() {
                 [styles.activePlaying]: activeTab === 'playing',
               })}
             >
-              <Play size={14} />
-              <span>Playing</span>
+              <Play size={13} />
+              <span>在玩</span>
               <span className={styles.filterCount}>{statusCounts.playing}</span>
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'queueing'}
               data-status="queueing"
               onClick={() => setActiveTab('queueing')}
               className={classNames(styles.filterBtn, {
@@ -725,11 +749,14 @@ function HomePage() {
                 [styles.activeQueueing]: activeTab === 'queueing',
               })}
             >
-              <Bookmark size={14} />
-              <span>Queueing</span>
+              <Bookmark size={13} />
+              <span>待玩</span>
               <span className={styles.filterCount}>{statusCounts.queueing}</span>
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'completion'}
               data-status="completion"
               onClick={() => setActiveTab('completion')}
               className={classNames(styles.filterBtn, {
@@ -737,14 +764,14 @@ function HomePage() {
                 [styles.activeCompletion]: activeTab === 'completion',
               })}
             >
-              <CheckCircle size={14} />
-              <span>Done</span>
+              <CheckCircle size={13} />
+              <span>已通关</span>
               <span className={styles.filterCount}>{statusCounts.completion}</span>
             </button>
           </div>
-          <button onClick={() => setShowSteamSearch(true)} className={styles.btnSteam}>
-            <Plus size={16} />
-            添加
+          <button type="button" onClick={handleOpenSteamSearch} className={styles.btnSteam}>
+            <Plus size={15} />
+            <span>添加游戏</span>
           </button>
         </div>
       )}
@@ -754,7 +781,7 @@ function HomePage() {
           <Suspense
             fallback={
               <div className={styles.loadingContainer}>
-                <Loader2 className={`${styles.loaderIcon} animate-spin`} size={32} />
+                <Loader2 className={`${styles.loaderIcon} animate-spin`} size={28} />
                 <div className={styles.mt1}>加载中...</div>
               </div>
             }
@@ -765,7 +792,7 @@ function HomePage() {
           <Suspense
             fallback={
               <div className={styles.loadingContainer}>
-                <Loader2 className={`${styles.loaderIcon} animate-spin`} size={32} />
+                <Loader2 className={`${styles.loaderIcon} animate-spin`} size={28} />
                 <div className={styles.mt1}>加载中...</div>
               </div>
             }
@@ -773,40 +800,70 @@ function HomePage() {
             <MiniGames onClose={() => {}} />
           </Suspense>
         ) : isLoading ? (
-          <div className={styles.loadingContainer}>
-            <Loader2 className={`${styles.loaderIcon} animate-spin`} size={32} />
-            <div className={styles.mt1}>加载中...</div>
+          <div className={styles.skeletonGrid} aria-label="加载游戏库中">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div key={idx} className={styles.skeletonCard}>
+                <div className={styles.skeletonCover} />
+                <div className={styles.skeletonBody}>
+                  <div className={styles.skeletonTitle} />
+                  <div className={styles.skeletonMeta} />
+                  <div className={styles.skeletonMetaShort} />
+                  <div className={styles.skeletonActions}>
+                    <div className={styles.skeletonBtn} />
+                    <div className={styles.skeletonIconBtn} />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
+        ) : !isAuthenticated ? (
+          <motion.section
+            key="unauth"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className={styles.authGuideCard}
+            aria-label="未登录引导"
+          >
+            <div className={styles.authGuideIcon} aria-hidden="true">
+              <LogIn size={22} />
+            </div>
+            <h2 className={styles.authGuideTitle}>登录后查看与管理你的 Steam 游戏收藏</h2>
+            <p className={styles.authGuideDesc}>
+              同步个人的在玩、待玩与已通关游戏清单，支持从 Steam
+              搜索添加游戏、置顶队列与实时查看好评率。
+            </p>
+            <div className={styles.authGuideHint}>
+              <SettingsIcon size={14} />
+              <span>请点击右上角设置图标完成登录或注册</span>
+            </div>
+          </motion.section>
         ) : (
           <div>
-            {/* Game List - Masonry Layout */}
+            {/* Game List - Equal-Height Responsive CSS Grid */}
             {currentGames.length > 0 ? (
               <>
-                <div className={styles.masonry}>
-                  {masonryColumns.map((col, colIndex) => (
-                    <div key={colIndex} className={styles.masonryColumn}>
-                      {col.map((game, indexInCol) => (
-                        <motion.div
-                          key={game.id}
-                          initial={{ opacity: 0, y: 20 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{
-                            duration: 0.3,
-                            delay: (colIndex + indexInCol * columns) * 0.04,
-                          }}
-                          className={styles.gameItemWrapper}
-                        >
-                          <GameItem
-                            game={game}
-                            onUpdate={handleUpdateGame}
-                            onDelete={handleDeleteGame}
-                            onPin={handlePinGame}
-                            isHighlighted={highlightId === game.id}
-                            onShowToast={showToast}
-                          />
-                        </motion.div>
-                      ))}
-                    </div>
+                <div className={styles.gameGrid}>
+                  {currentGames.map((game, index) => (
+                    <motion.div
+                      key={game.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.22,
+                        delay: Math.min(index * 0.025, 0.25),
+                      }}
+                      className={styles.gameItemWrapper}
+                    >
+                      <GameItem
+                        game={game}
+                        onUpdate={handleUpdateGame}
+                        onDelete={handleDeleteGame}
+                        onPin={handlePinGame}
+                        isHighlighted={highlightId === game.id}
+                        onShowToast={showToast}
+                      />
+                    </motion.div>
                   ))}
                 </div>
                 {/* 加载触发器 */}
@@ -814,8 +871,8 @@ function HomePage() {
                 {/* 加载状态提示 */}
                 {isLoadingMore && (
                   <div className={styles.loadingMore}>
-                    <Loader2 className="animate-spin" size={24} />
-                    <span>加载中...</span>
+                    <Loader2 className="animate-spin" size={20} />
+                    <span>加载更多中...</span>
                   </div>
                 )}
               </>
@@ -827,10 +884,18 @@ function HomePage() {
                 exit={{ opacity: 0 }}
                 className={styles.emptyState}
               >
-                <PackageOpen size={48} strokeWidth={1.5} />
-                <p>该状态下暂无游戏</p>
-                <button className={styles.emptyStateBtn} onClick={() => setShowSteamSearch(true)}>
-                  <Plus size={16} />从 Steam 添加游戏
+                <div className={styles.emptyStateIcon} aria-hidden="true">
+                  <PackageOpen size={28} strokeWidth={1.6} />
+                </div>
+                <h3>当前分类暂无游戏</h3>
+                <p>从 Steam 商店搜索并添加你想追踪的游戏到此分类。</p>
+                <button
+                  type="button"
+                  className={styles.emptyStateBtn}
+                  onClick={handleOpenSteamSearch}
+                >
+                  <Plus size={15} />
+                  <span>从 Steam 添加游戏</span>
                 </button>
               </motion.div>
             )}
@@ -848,7 +913,11 @@ function HomePage() {
             target="_blank"
             className={styles.gongan}
           >
-            <img src="/beian.png" alt="公安备案" className={styles.beianIcon} />
+            <img
+              src={`${import.meta.env.BASE_URL}beian.png`}
+              alt="公安备案"
+              className={styles.beianIcon}
+            />
             桂公网安备45010502001153号
           </a>
         </div>
