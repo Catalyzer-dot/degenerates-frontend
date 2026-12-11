@@ -8,6 +8,12 @@ import {
   writeMiniGameHighScore,
   type GameModalHint,
 } from './shared'
+import {
+  createFruitCatcherVfxState,
+  renderFruitCatcherFrame,
+  resetFruitCatcherVfx,
+  type FruitCatcherVfxState,
+} from './fruitCatcherRenderer'
 import styles from './FruitCatcher.module.scss'
 
 // 逻辑坐标系常量（2:3 竖屏标准画布）
@@ -73,7 +79,6 @@ const FREEZE_ADD_SEC = 5
 const FREEZE_MAX_SEC = 8
 const DOUBLE_ADD_SEC = 8
 const DOUBLE_MAX_SEC = 14
-const BASKET_CATCH_DIP_MS = 90
 
 export type GameStatus = 'ready' | 'playing' | 'paused' | 'over'
 
@@ -199,14 +204,6 @@ const FRUIT_POINTS_MAP: Record<OrdinaryFruitType, number> = {
   watermelon: 30,
 }
 
-const FRUIT_COLOR_MAP: Record<OrdinaryFruitType, string> = {
-  apple: '#ef4444',
-  banana: '#fbbf24',
-  orange: '#fb923c',
-  grape: '#a855f7',
-  watermelon: '#22c55e',
-}
-
 const ORDINARY_FRUIT_TOTAL_WEIGHT = ORDINARY_FRUITS.reduce((sum, fruit) => sum + fruit.weight, 0)
 
 const FRUIT_HINTS: readonly GameModalHint[] = [
@@ -215,9 +212,6 @@ const FRUIT_HINTS: readonly GameModalHint[] = [
   { keys: ['P', 'Space'], label: '暂停 / 开始' },
   { keys: ['Enter'], label: '重开' },
 ]
-
-// 按 CanvasRenderingContext2D 缓存背景渐变，确保热路径零每帧对象分配
-const bgGradientCache = new WeakMap<CanvasRenderingContext2D, CanvasGradient>()
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value
@@ -447,216 +441,8 @@ function computeMaxDisplayHeight(): number {
   if (typeof window === 'undefined') return CANVAS_HEIGHT
   const vh = window.visualViewport?.height ?? window.innerHeight
   const vw = window.innerWidth
-  const reserve = vh < 520 ? 156 : vw <= 640 ? 196 : 216
+  const reserve = vh < 520 ? 164 : vw <= 640 ? 204 : 232
   return Math.max(160, Math.min(CANVAS_HEIGHT, Math.floor(vh - reserve)))
-}
-
-/**
- * 零 shadowBlur、零每帧堆分配的基准渲染器（完整视觉重绘与粒子效果由后续美术单接入）。
- */
-function renderFruitCatcherFrame(
-  ctx: CanvasRenderingContext2D,
-  engine: FruitCatcherEngineState,
-  now: number
-): void {
-  // 1. 背景（按 ctx 缓存渐变，避免每帧分配）
-  let bgGrad = bgGradientCache.get(ctx)
-  if (!bgGrad) {
-    bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT)
-    bgGrad.addColorStop(0, '#1e1b2e')
-    bgGrad.addColorStop(1, '#0f172a')
-    bgGradientCache.set(ctx, bgGrad)
-  }
-  ctx.fillStyle = bgGrad
-  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-
-  // Buff 轻量状态边缘提示（零 shadowBlur）
-  if (engine.freezeRemainingSec > 0) {
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)'
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-  }
-  if (engine.doubleRemainingSec > 0) {
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.38)'
-    ctx.lineWidth = 4
-    ctx.strokeRect(2, 2, CANVAS_WIDTH - 4, CANVAS_HEIGHT - 4)
-  }
-
-  // 2. 绘制果篮（修复底边控制点越界，并消费 basketCatchAt 实现轻量接果下压反馈）
-  const basketX = engine.basketX
-  const catchDip = now - engine.basketCatchAt < BASKET_CATCH_DIP_MS ? 2 : 0
-  const basketY = BASKET_Y + catchDip
-
-  // 篮身主体
-  ctx.fillStyle = 'rgba(180, 96, 52, 0.96)'
-  ctx.beginPath()
-  ctx.moveTo(basketX + 5, basketY + 10)
-  ctx.lineTo(basketX + 2, basketY + BASKET_HEIGHT - 16)
-  ctx.quadraticCurveTo(
-    basketX + BASKET_WIDTH * 0.5,
-    basketY + BASKET_HEIGHT - 2,
-    basketX + BASKET_WIDTH - 2,
-    basketY + BASKET_HEIGHT - 16
-  )
-  ctx.lineTo(basketX + BASKET_WIDTH - 5, basketY + 10)
-  ctx.closePath()
-  ctx.fill()
-
-  // 篮口深色椭圆内腔（视觉上对齐 [basketX + 4, basketX + 76] / y∈[basketY+6, basketY+26] 接取带）
-  ctx.fillStyle = 'rgba(92, 54, 28, 0.94)'
-  ctx.beginPath()
-  ctx.ellipse(
-    basketX + BASKET_WIDTH * 0.5,
-    basketY + 10,
-    BASKET_WIDTH * 0.5 - 5,
-    7,
-    0,
-    0,
-    Math.PI * 2
-  )
-  ctx.fill()
-
-  // 编织竖纹
-  ctx.strokeStyle = 'rgba(92, 54, 28, 0.45)'
-  ctx.lineWidth = 2
-  for (let i = 1; i < 6; i++) {
-    const x = basketX + i * (BASKET_WIDTH / 6)
-    ctx.beginPath()
-    ctx.moveTo(x, basketY + 15)
-    ctx.lineTo(x, basketY + BASKET_HEIGHT - 12)
-    ctx.stroke()
-  }
-
-  // 篮框轮廓
-  ctx.strokeStyle = 'rgba(245, 198, 138, 0.72)'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(basketX + 5, basketY + 10)
-  ctx.lineTo(basketX + 2, basketY + BASKET_HEIGHT - 16)
-  ctx.quadraticCurveTo(
-    basketX + BASKET_WIDTH * 0.5,
-    basketY + BASKET_HEIGHT - 2,
-    basketX + BASKET_WIDTH - 2,
-    basketY + BASKET_HEIGHT - 16
-  )
-  ctx.lineTo(basketX + BASKET_WIDTH - 5, basketY + 10)
-  ctx.stroke()
-
-  // 3. 绘制掉落物品（零 shadowBlur，使用 item.rotation）
-  const items = engine.items
-  const radius = ITEM_VISUAL_RADIUS
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i]
-    ctx.save()
-    ctx.translate(item.x, item.y)
-    ctx.rotate(item.rotation)
-
-    if (item.type === 'bomb') {
-      // 炸弹主体 + 警示描边（确保深色背景清晰可见）
-      ctx.fillStyle = '#18181b'
-      ctx.beginPath()
-      ctx.arc(0, 0, radius, 0, Math.PI * 2)
-      ctx.fill()
-
-      ctx.strokeStyle = '#f43f5e'
-      ctx.lineWidth = 2
-      ctx.stroke()
-
-      // 引信与火星点
-      ctx.strokeStyle = '#d6b48a'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(0, -radius)
-      ctx.lineTo(2, -radius - 7)
-      ctx.stroke()
-
-      ctx.fillStyle = '#fbbf24'
-      ctx.beginPath()
-      ctx.arc(2, -radius - 8, 3, 0, Math.PI * 2)
-      ctx.fill()
-    } else if (item.type === 'star') {
-      // 黄金五角星
-      ctx.fillStyle = '#fbbf24'
-      ctx.beginPath()
-      for (let k = 0; k < 5; k++) {
-        const angle = (k * 4 * Math.PI) / 5 - Math.PI / 2
-        const px = Math.cos(angle) * radius
-        const py = Math.sin(angle) * radius
-        if (k === 0) ctx.moveTo(px, py)
-        else ctx.lineTo(px, py)
-      }
-      ctx.closePath()
-      ctx.fill()
-
-      ctx.strokeStyle = '#fef08a'
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-    } else if (item.type === 'freeze') {
-      // 冰冻雪花
-      ctx.strokeStyle = '#38bdf8'
-      ctx.lineWidth = 3
-      ctx.lineCap = 'round'
-      ctx.beginPath()
-      ctx.moveTo(0, -radius)
-      ctx.lineTo(0, radius)
-      ctx.moveTo(-radius, 0)
-      ctx.lineTo(radius, 0)
-      const diagR = radius * 0.7
-      ctx.moveTo(-diagR, -diagR)
-      ctx.lineTo(diagR, diagR)
-      ctx.moveTo(diagR, -diagR)
-      ctx.lineTo(-diagR, diagR)
-      ctx.stroke()
-
-      ctx.fillStyle = '#e0f2fe'
-      ctx.beginPath()
-      ctx.arc(0, 0, 3.5, 0, Math.PI * 2)
-      ctx.fill()
-    } else if (item.type === 'double') {
-      // 双倍得分菱形徽章
-      ctx.fillStyle = '#f59e0b'
-      ctx.beginPath()
-      ctx.moveTo(0, -radius)
-      ctx.lineTo(radius * 0.78, 0)
-      ctx.lineTo(0, radius)
-      ctx.lineTo(-radius * 0.78, 0)
-      ctx.closePath()
-      ctx.fill()
-
-      ctx.strokeStyle = '#fef08a'
-      ctx.lineWidth = 1.8
-      ctx.stroke()
-
-      ctx.fillStyle = '#18181b'
-      ctx.font = '700 10px sans-serif'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText('2X', 0, 0.5)
-    } else {
-      // 普通水果
-      ctx.fillStyle = FRUIT_COLOR_MAP[item.type]
-      ctx.beginPath()
-      ctx.arc(0, 0, radius, 0, Math.PI * 2)
-      ctx.fill()
-
-      // 高光
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.36)'
-      ctx.beginPath()
-      ctx.arc(-radius * 0.3, -radius * 0.3, radius * 0.28, 0, Math.PI * 2)
-      ctx.fill()
-
-      // 果蒂
-      if (item.type !== 'banana') {
-        ctx.strokeStyle = '#4ade80'
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.moveTo(0, -radius)
-        ctx.lineTo(0, -radius - 5)
-        ctx.stroke()
-      }
-    }
-
-    ctx.restore()
-  }
 }
 
 export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -667,6 +453,11 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     createInitialEngineState(readMiniGameHighScore('fruit') ?? 0)
   )
   const engineRef = useRef<FruitCatcherEngineState>(initialEngine)
+  const [initialVfx] = useState<FruitCatcherVfxState>(() => createFruitCatcherVfxState())
+  const vfxRef = useRef<FruitCatcherVfxState>(initialVfx)
+  const reducedMotionRef = useRef<boolean>(false)
+  const dprRef = useRef<number>(1)
+
   const [hud, setHud] = useState<HudSnapshot>(() => makeHudSnapshot(initialEngine))
   const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(() => computeMaxDisplayHeight())
 
@@ -675,6 +466,20 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const lastFrameTimeRef = useRef<number | null>(null)
   const lastFrameBasketXRef = useRef<number>(initialEngine.basketX)
   const rafIdRef = useRef<number | null>(null)
+
+  // 监听 prefers-reduced-motion，在 Canvas 渲染热路径中实时尊重减弱动效偏好
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const syncMotion = () => {
+      reducedMotionRef.current = mq.matches
+    }
+    syncMotion()
+    mq.addEventListener?.('change', syncMotion)
+    return () => {
+      mq.removeEventListener?.('change', syncMotion)
+    }
+  }, [])
 
   // 监听视口变化动态更新 maxDisplayHeight，保证 720p/768p 与手机下果篮 100% 完整可见
   useEffect(() => {
@@ -702,11 +507,23 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     maxDisplayHeight,
   })
 
+  useEffect(() => {
+    dprRef.current = metrics.dpr
+  }, [metrics.dpr])
+
   const drawCurrentFrame = useCallback(
     (ctxOverride?: CanvasRenderingContext2D | null) => {
       const ctx = ctxOverride ?? getContext()
       if (!ctx) return
-      renderFruitCatcherFrame(ctx, engineRef.current, performance.now())
+      renderFruitCatcherFrame(
+        ctx,
+        engineRef.current,
+        vfxRef.current,
+        0,
+        performance.now(),
+        dprRef.current,
+        reducedMotionRef.current
+      )
     },
     [getContext]
   )
@@ -779,6 +596,7 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     engine.lastBombEvent = null
     engine.lastMissEvent = null
 
+    resetFruitCatcherVfx(vfxRef.current)
     lastFrameTimeRef.current = null
     lastFrameBasketXRef.current = engine.basketX
 
@@ -1093,7 +911,15 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
       const ctx = getContext()
       if (ctx) {
-        renderFruitCatcherFrame(ctx, engine, now)
+        renderFruitCatcherFrame(
+          ctx,
+          engine,
+          vfxRef.current,
+          dt,
+          now,
+          dprRef.current,
+          reducedMotionRef.current
+        )
       }
 
       if (engine.status === 'playing') {
@@ -1285,7 +1111,9 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const canTogglePause = hud.status === 'playing' || hud.status === 'paused'
   const freezeRatio = clamp(hud.freezeRemainingSec / FREEZE_MAX_SEC, 0, 1)
   const doubleRatio = clamp(hud.doubleRemainingSec / DOUBLE_MAX_SEC, 0, 1)
-  const hasActiveBuff = hud.freezeRemainingSec > 0 || hud.doubleRemainingSec > 0
+  const showComboCapsule = (hud.status === 'playing' || hud.status === 'paused') && hud.combo >= 2
+  const hasFloatingHud =
+    showComboCapsule || hud.freezeRemainingSec > 0 || hud.doubleRemainingSec > 0
 
   const headerActions = (
     <>
@@ -1362,7 +1190,7 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                   >
                     <path
                       d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-                      stroke="rgba(255, 255, 255, 0.35)"
+                      stroke="rgba(255, 255, 255, 0.32)"
                       strokeWidth="1.6"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1395,13 +1223,6 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               ))}
             </div>
           </div>
-
-          <div className={classNames(styles.stat, { [styles.statHot]: hud.comboMultiplier > 1 })}>
-            <span className={styles.statLabel}>连击</span>
-            <strong className={styles.statValue}>
-              {hud.combo > 0 ? `${hud.combo} (×${hud.comboMultiplier})` : '×1'}
-            </strong>
-          </div>
         </div>
 
         <div className={styles.boardViewport} ref={boardContainerRef}>
@@ -1417,35 +1238,111 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             onLostPointerCapture={handleCanvasPointerEnd}
           />
 
-          {/* 画布顶部安全区 Buff 实时倒计时浮层（不占额外垂直布局高度） */}
-          {hasActiveBuff && (
-            <div className={styles.buffHudLayer} aria-live="off">
-              {hud.doubleRemainingSec > 0 && (
-                <div className={classNames(styles.buffPill, styles.buffDouble)}>
-                  <div className={styles.buffRow}>
-                    <span>✨ 双倍得分</span>
-                    <strong>{hud.doubleRemainingSec.toFixed(1)}s</strong>
-                  </div>
-                  <div className={styles.buffTrack}>
-                    <div
-                      className={styles.buffFill}
-                      style={{ width: `${Math.round(doubleRatio * 100)}%` }}
-                    />
-                  </div>
+          {/* 画布顶部安全区半透明毛玻璃悬浮胶囊（连击徽章 + Buff 实时倒计时进度条，零外部布局抖动） */}
+          {hasFloatingHud && (
+            <div className={styles.floatingHudLayer} aria-live="off">
+              {showComboCapsule && (
+                <div
+                  className={classNames(styles.comboPill, {
+                    [styles.comboTierMid]: hud.comboMultiplier === 1.25,
+                    [styles.comboTierHigh]: hud.comboMultiplier === 1.5,
+                    [styles.comboTierMax]: hud.comboMultiplier >= 2,
+                  })}
+                  aria-label={`当前连击 ${hud.combo}，倍率 ×${hud.comboMultiplier}`}
+                >
+                  <svg
+                    className={styles.capsuleIcon}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M9.4 1.5L3.4 9h4.1l-.9 5.5L12.6 7H8.5l.9-5.5z" fill="currentColor" />
+                  </svg>
+                  <span className={styles.comboCount}>{hud.combo}</span>
+                  <span className={styles.comboTag}>连击</span>
+                  {hud.comboMultiplier > 1 && (
+                    <span className={styles.comboMult}>×{hud.comboMultiplier}</span>
+                  )}
                 </div>
               )}
-              {hud.freezeRemainingSec > 0 && (
-                <div className={classNames(styles.buffPill, styles.buffFreeze)}>
-                  <div className={styles.buffRow}>
-                    <span>❄️ 时间减速</span>
-                    <strong>{hud.freezeRemainingSec.toFixed(1)}s</strong>
-                  </div>
-                  <div className={styles.buffTrack}>
-                    <div
-                      className={styles.buffFill}
-                      style={{ width: `${Math.round(freezeRatio * 100)}%` }}
-                    />
-                  </div>
+
+              {(hud.doubleRemainingSec > 0 || hud.freezeRemainingSec > 0) && (
+                <div className={styles.buffGroup}>
+                  {hud.doubleRemainingSec > 0 && (
+                    <div className={classNames(styles.buffPill, styles.buffDouble)}>
+                      <div className={styles.buffRow}>
+                        <span className={styles.buffLabel}>
+                          <svg
+                            className={styles.capsuleIcon}
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <polygon
+                              points="8,1.2 14,4.6 14,11.4 8,14.8 2,11.4 2,4.6"
+                              fill="rgba(251, 191, 36, 0.25)"
+                              stroke="#fde047"
+                              strokeWidth="1.4"
+                            />
+                            <text
+                              x="8"
+                              y="10.2"
+                              textAnchor="middle"
+                              fill="#fef9c3"
+                              fontSize="6.4"
+                              fontWeight="800"
+                              fontFamily="system-ui, sans-serif"
+                            >
+                              2X
+                            </text>
+                          </svg>
+                          <span>双倍得分</span>
+                        </span>
+                        <strong>{hud.doubleRemainingSec.toFixed(1)}s</strong>
+                      </div>
+                      <div className={styles.buffTrack}>
+                        <div
+                          className={styles.buffFill}
+                          style={{ width: `${(doubleRatio * 100).toFixed(1)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {hud.freezeRemainingSec > 0 && (
+                    <div className={classNames(styles.buffPill, styles.buffFreeze)}>
+                      <div className={styles.buffRow}>
+                        <span className={styles.buffLabel}>
+                          <svg
+                            className={styles.capsuleIcon}
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <g
+                              stroke="#67e8f9"
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <line x1="8" y1="1.5" x2="8" y2="14.5" />
+                              <line x1="2.4" y1="4.75" x2="13.6" y2="11.25" />
+                              <line x1="13.6" y1="4.75" x2="2.4" y2="11.25" />
+                            </g>
+                            <circle cx="8" cy="8" r="1.8" fill="#ecfeff" />
+                          </svg>
+                          <span>时间减速</span>
+                        </span>
+                        <strong>{hud.freezeRemainingSec.toFixed(1)}s</strong>
+                      </div>
+                      <div className={styles.buffTrack}>
+                        <div
+                          className={styles.buffFill}
+                          style={{ width: `${(freezeRatio * 100).toFixed(1)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1454,12 +1351,20 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
           {hud.status === 'ready' && (
             <div className={styles.messageOverlay}>
               <div className={styles.messageCard}>
-                <h3>接水果</h3>
-                <p>用篮口接住水果冲击高连击，避开炸弹 💣</p>
+                <span className={styles.themeEyebrow}>NEON HARVEST</span>
+                <h3>暗夜霓虹果园</h3>
+                <p>移动暖金果篮接住鲜果冲击连击，避开火星炸弹</p>
+                <div className={styles.legendGrid} aria-label="道具与规则说明">
+                  <span className={styles.legendChip}>★ 金星 +50</span>
+                  <span className={styles.legendChip}>❄ 冰晶 +5s</span>
+                  <span className={styles.legendChip}>2X 双倍 +8s</span>
+                  <span className={classNames(styles.legendChip, styles.legendDanger)}>
+                    💣 炸弹 -1♥
+                  </span>
+                </div>
                 <p className={styles.hint}>
-                  漏接 {MISS_LIMIT} 颗普通水果扣 1 命 · 每 10 连击回补 1 格
+                  漏接 {MISS_LIMIT} 颗普通水果扣 1 命 · 每 {COMBO_RECOVER_STEP} 连击回补 1 格
                 </p>
-                <p className={styles.hint}>⭐ +50分 · ❄️ 减速(+5s) · ✨ 双倍(+8s)</p>
                 <div className={styles.actionRow}>
                   <button
                     type="button"
@@ -1469,7 +1374,7 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                       startGame()
                     }}
                   >
-                    开始游戏
+                    开始收获
                   </button>
                 </div>
               </div>
