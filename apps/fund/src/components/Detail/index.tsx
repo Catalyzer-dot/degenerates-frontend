@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import classNames from 'classnames'
+import { useAuth } from '@degenerates/auth'
 import {
   addWatchlist,
   fetchGz,
   fetchQuotes,
-  getSessionToken,
   loadDaily,
   loadHoldings,
   loadMeta,
@@ -218,6 +218,8 @@ function DailyNavChart({ points }: { points: DailyChartPoint[] }) {
 }
 
 export default function Detail({ code }: Props) {
+  const { isAuthenticated, user } = useAuth()
+  const userId = user?.id ?? null
   const [meta, setMeta] = useState<FundMeta | null>(null)
   const [gz, setGz] = useState<GzData | null>(null)
   const [holdings, setHoldings] = useState<HoldingsData | null>(null)
@@ -241,6 +243,33 @@ export default function Detail({ code }: Props) {
     void initialLoad()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code])
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setIsTracked(false)
+      return
+    }
+
+    let cancelled = false
+    void loadWatchlist()
+      .then((watchlist) => {
+        if (cancelled) return
+        const watch = (watchlist || []).find((item) => item.code === code)
+        setIsTracked(!!watch)
+        if (watch?.name) {
+          setFundName(watch.name)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsTracked(false)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [code, isAuthenticated, userId])
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -267,11 +296,10 @@ export default function Detail({ code }: Props) {
     setDaily(null)
 
     try {
-      const [metaData, holdingsData, dailyData, watchlist, gzData] = await Promise.all([
+      const [metaData, holdingsData, dailyData, gzData] = await Promise.all([
         loadMeta(code),
         loadHoldings(code),
         loadDaily(code, 60),
-        loadWatchlist().catch(() => []),
         fetchGz(code),
       ])
       if (loadRequestRef.current !== requestId) return
@@ -281,9 +309,7 @@ export default function Detail({ code }: Props) {
       setHoldings(holdingsData)
       setDaily(dailyData)
 
-      const watch = (watchlist || []).find((item) => item.code === code)
-      setFundName(watch?.name || metaData?.name || code)
-      setIsTracked(!!watch)
+      setFundName((prev) => (prev && prev !== code ? prev : metaData?.name || code))
 
       const holdingSecids = holdingsData?.rows.map((row) => row.secid).filter(Boolean) || []
       const nextHoldingQuotes = holdingSecids.length ? await fetchQuotes(holdingSecids) : []
@@ -421,7 +447,7 @@ export default function Detail({ code }: Props) {
           >
             天天基金
           </a>
-          {getSessionToken() && (
+          {isAuthenticated && (
             <button
               type="button"
               className={shared.ghostBtn}

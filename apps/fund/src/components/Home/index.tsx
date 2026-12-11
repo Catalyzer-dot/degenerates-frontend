@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
+import { useAuth } from '@degenerates/auth'
 import Settings from '@components/Settings'
 import Watchlist from '@components/Watchlist'
 import Search from '@components/Search'
 import FundRankings from '@components/FundRankings'
-import {
-  getSessionToken,
-  isUnauthorizedError,
-  loadFundPortfolio,
-  loadWatchlist,
-} from '@services/api'
+import { isUnauthorizedError, loadFundPortfolio, loadWatchlist } from '@services/api'
 import type { FundPortfolio, WatchFund } from '@/types'
 import shared from '@/styles/shared.module.scss'
 
@@ -17,6 +13,8 @@ const REPO_URL = 'https://github.com/Catalyzer-dot/degenerates-frontend/tree/mai
 const ADVANCED_POSITION_KEY = 'fund_tracker_show_advanced_position'
 
 export default function Home() {
+  const { isAuthenticated, user, isInitializing } = useAuth()
+  const userId = user?.id ?? null
   const [watchlist, setWatchlist] = useState<WatchFund[]>([])
   const [portfolio, setPortfolio] = useState<FundPortfolio | null>(null)
   const [authRequired, setAuthRequired] = useState(false)
@@ -24,6 +22,7 @@ export default function Home() {
     return window.localStorage.getItem(ADVANCED_POSITION_KEY) === '1'
   })
   const headerRef = useRef<HTMLElement>(null)
+  const loadRequestRef = useRef(0)
   const [headerHidden, setHeaderHidden] = useState(false)
   const lastScrollY = useRef(0)
 
@@ -59,10 +58,13 @@ export default function Home() {
   }, [])
 
   const reload = useCallback(async () => {
-    if (!getSessionToken()) {
+    const requestId = loadRequestRef.current + 1
+    loadRequestRef.current = requestId
+
+    if (!isAuthenticated) {
       setWatchlist([])
       setPortfolio(null)
-      setAuthRequired(true)
+      setAuthRequired(!isInitializing)
       return
     }
 
@@ -71,21 +73,23 @@ export default function Home() {
         loadWatchlist(),
         loadFundPortfolio(),
       ])
+      if (loadRequestRef.current !== requestId) return
       setWatchlist(nextWatchlist)
       setPortfolio(nextPortfolio)
       setAuthRequired(false)
     } catch (error) {
+      if (loadRequestRef.current !== requestId) return
       setWatchlist([])
       setPortfolio(null)
       setAuthRequired(isUnauthorizedError(error))
     }
-  }, [])
+  }, [isAuthenticated, isInitializing])
 
   useEffect(() => {
-    // 初次加载触发拉数据；setState 在异步 reload 内部，可接受
+    // 登录态或当前账号变化时自动拉取或清空清单；setState 在异步 reload 内部，可接受
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload()
-  }, [reload])
+  }, [reload, userId])
 
   useEffect(() => {
     window.localStorage.setItem(ADVANCED_POSITION_KEY, showAdvancedPosition ? '1' : '0')

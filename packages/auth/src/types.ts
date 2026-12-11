@@ -3,6 +3,22 @@ interface User {
   username: string
 }
 
+interface CurrentUserData extends User {
+  account?: string
+  is_active?: boolean
+}
+
+interface CurrentUserResponse {
+  data: CurrentUserData
+}
+
+interface AuthSnapshot {
+  user: User | null
+  token: string | null
+  isAuthenticated: boolean
+  isInitializing: boolean
+}
+
 interface LoginRequest {
   account?: string
   username?: string
@@ -49,6 +65,9 @@ interface InviteCodeActionResult {
 
 export type {
   User,
+  CurrentUserData,
+  CurrentUserResponse,
+  AuthSnapshot,
   LoginRequest,
   RegisterRequest,
   LoginResponse,

@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense, useRef, useCallback } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import classNames from 'classnames'
+import { useAuth } from '@degenerates/auth'
 import { GameItem } from '../components/GameItem'
 import { SearchBar, type SearchResult } from '../components/SearchBar'
 import type { Game } from '../types'
@@ -83,6 +84,9 @@ function App() {
 }
 
 function HomePage() {
+  const { isAuthenticated, user, isInitializing } = useAuth()
+  const userId = user?.id ?? null
+
   // 状态管理
   const [games, setGames] = useState<Game[]>([])
   const [searchTerm, setSearchTerm] = useState('')
@@ -116,6 +120,19 @@ function HomePage() {
 
   // IntersectionObserver ref
   const observerTarget = useRef<HTMLDivElement>(null)
+  const libraryRequestRef = useRef(0)
+
+  const clearLibraryState = useCallback(() => {
+    setGames([])
+    setStatusCounts({ playing: 0, queueing: 0, completion: 0 })
+    setPlayingPage(1)
+    setQueueingPage(1)
+    setCompletionPage(1)
+    setHasMorePlaying(false)
+    setHasMoreQueueing(false)
+    setHasMoreCompletion(false)
+    setIsLoadingMore(false)
+  }, [])
 
   // 加载指定状态的游戏
   const loadGamesByStatus = async (status: GameStatus, page: number = 1) => {
@@ -141,6 +158,15 @@ function HomePage() {
 
   // 重新加载各状态第一页，并重置分页游标
   const reloadLibraryFirstPages = async (showLoading: boolean = false) => {
+    const requestId = libraryRequestRef.current + 1
+    libraryRequestRef.current = requestId
+
+    if (!isAuthenticated) {
+      clearLibraryState()
+      setIsLoading(false)
+      return
+    }
+
     if (showLoading) {
       setIsLoading(true)
     }
@@ -151,6 +177,10 @@ function HomePage() {
         loadGamesByStatus('queueing', 1),
         loadGamesByStatus('completion', 1),
       ])
+
+      if (libraryRequestRef.current !== requestId) {
+        return
+      }
 
       const allGames = [...playingResult.games, ...queueingResult.games, ...completionResult.games]
 
@@ -167,17 +197,29 @@ function HomePage() {
       setHasMoreQueueing(queueingResult.hasMore)
       setHasMoreCompletion(completionResult.hasMore)
     } finally {
-      if (showLoading) {
+      if (showLoading && libraryRequestRef.current === requestId) {
         setIsLoading(false)
       }
     }
   }
 
-  // 初始化：加载所有状态的第一页
+  // 登录态或当前账号变化时自动重新加载或清空个人游戏库
   useEffect(() => {
-    reloadLibraryFirstPages(true)
+    if (isInitializing && !isAuthenticated) {
+      setIsLoading(true)
+      return
+    }
+
+    if (!isAuthenticated) {
+      libraryRequestRef.current += 1
+      clearLibraryState()
+      setIsLoading(false)
+      return
+    }
+
+    void reloadLibraryFirstPages(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [isAuthenticated, userId, isInitializing])
 
   // 以下 useEffect 已被提取到自定义 hooks 中：
   // - highlightId 自动清除 → useHighlight
@@ -503,14 +545,17 @@ function HomePage() {
   }
 
   const handleSettingsClose = async () => {
+    if (!isAuthenticated) {
+      return
+    }
     await reloadLibraryFirstPages()
   }
 
   // 加载更多游戏
   const loadMoreGames = useCallback(
     async (status: GameStatus) => {
-      // 防止重复加载
-      if (isLoadingMore) {
+      // 防止重复加载或未登录请求
+      if (isLoadingMore || !isAuthenticated) {
         return
       }
 
@@ -561,6 +606,7 @@ function HomePage() {
       }
     },
     [
+      isAuthenticated,
       isLoadingMore,
       playingPage,
       queueingPage,
