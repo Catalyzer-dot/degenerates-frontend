@@ -1,5 +1,5 @@
 import { useState, useEffect, lazy, Suspense, useRef, useCallback } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, useLocation } from 'react-router-dom'
 import classNames from 'classnames'
 import { useAuth } from '@degenerates/auth'
 import { AppHeader } from '@degenerates/ui'
@@ -85,8 +85,18 @@ function App() {
   )
 }
 
+type MainTab = 'steamgames' | 'playground' | 'server'
+
+function parseMainTab(value: string | null | undefined): MainTab | null {
+  if (value === 'steamgames' || value === 'playground' || value === 'server') {
+    return value
+  }
+  return null
+}
+
 function HomePage() {
   const { isAuthenticated, user, isInitializing } = useAuth()
+  const location = useLocation()
   const userId = user?.id ?? null
 
   // 状态管理
@@ -94,9 +104,41 @@ function HomePage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [showSteamSearch, setShowSteamSearch] = useState(false)
-  const [mainTab, setMainTab] = useState<'steamgames' | 'playground' | 'server'>('steamgames')
+  const [mainTab, setMainTab] = useState<MainTab>(() => {
+    const params = new URLSearchParams(location.search)
+    const fromQuery = parseMainTab(params.get('tab'))
+    if (fromQuery) return fromQuery
+    const stateTab =
+      location.state && typeof location.state === 'object' && 'mainTab' in location.state
+        ? parseMainTab(String((location.state as { mainTab?: unknown }).mainTab))
+        : null
+    return stateTab ?? 'steamgames'
+  })
   const [activeTab, setActiveTab] = useState<'playing' | 'queueing' | 'completion'>('playing')
-  const [pendingMiniGame, setPendingMiniGame] = useState<TargetMiniGameRequest | null>(null)
+  const [pendingMiniGame, setPendingMiniGame] = useState<TargetMiniGameRequest | null>(() => {
+    const params = new URLSearchParams(location.search)
+    const openGame = params.get('openGame')
+    return openGame ? { id: openGame, nonce: Date.now() } : null
+  })
+
+  // 同步外部路由跳转带来的 tab / openGame 参数（如从 Godot 塔防页返回游乐场）
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const fromQuery = parseMainTab(params.get('tab'))
+    const stateTab =
+      location.state && typeof location.state === 'object' && 'mainTab' in location.state
+        ? parseMainTab(String((location.state as { mainTab?: unknown }).mainTab))
+        : null
+    const nextTab = fromQuery ?? stateTab
+    if (nextTab) {
+      setMainTab(nextTab)
+    }
+    const openGame = params.get('openGame')
+    if (openGame) {
+      setMainTab('playground')
+      setPendingMiniGame({ id: openGame, nonce: Date.now() })
+    }
+  }, [location.search, location.state])
   const [statusCounts, setStatusCounts] = useState<Record<GameStatus, number>>({
     playing: 0,
     queueing: 0,

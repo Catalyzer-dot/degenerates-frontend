@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import classNames from 'classnames'
 import { SnakeGame } from './SnakeGame'
@@ -14,9 +15,11 @@ import { Sokoban } from './Sokoban'
 import { GameCover } from './GameCover'
 import {
   CATEGORY_OPTIONS,
+  GODOT_TOWER_DEFENSE_META,
   MINI_GAMES,
   isMiniGameId,
   readAllMiniGameHighScores,
+  readGodotTowerDefenseHighScore,
   type MiniGameFilter,
   type MiniGameId,
 } from './shared'
@@ -72,11 +75,15 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
   targetGameRequest,
   onTargetGameHandled,
 }) => {
+  const navigate = useNavigate()
   const [activeGame, setActiveGame] = useState<MiniGameId | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<MiniGameFilter>('all')
   const [highlightedGameId, setHighlightedGameId] = useState<MiniGameId | null>(null)
   const [highScores, setHighScores] = useState<Partial<Record<MiniGameId, number>>>(() =>
     readAllMiniGameHighScores()
+  )
+  const [godotHighScore, setGodotHighScore] = useState<number | null>(() =>
+    readGodotTowerDefenseHighScore()
   )
 
   const prefersReducedMotion = useReducedMotion()
@@ -86,6 +93,7 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
 
   const refreshHighScores = useCallback(() => {
     setHighScores(readAllMiniGameHighScores())
+    setGodotHighScore(readGodotTowerDefenseHighScore())
   }, [])
 
   // Sync high scores when tab regains focus or another tab updates localStorage
@@ -156,11 +164,11 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
 
   const categoryCounts = useMemo<Record<MiniGameFilter, number>>(() => {
     const counts: Record<MiniGameFilter, number> = {
-      all: MINI_GAMES.length,
+      all: MINI_GAMES.length + 1,
       arcade: 0,
       puzzle: 0,
       reflex: 0,
-      strategy: 0,
+      strategy: 1,
     }
     for (const game of MINI_GAMES) {
       counts[game.category] += 1
@@ -168,12 +176,24 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
     return counts
   }, [])
 
+  const showGodotCard =
+    selectedCategory === 'all' || selectedCategory === GODOT_TOWER_DEFENSE_META.category
+
   const filteredGames = useMemo(() => {
     if (selectedCategory === 'all') return MINI_GAMES
     return MINI_GAMES.filter((game) => game.category === selectedCategory)
   }, [selectedCategory])
 
-  const recordedScoreCount = useMemo(() => Object.keys(highScores).length, [highScores])
+  const visibleGameCount = filteredGames.length + (showGodotCard ? 1 : 0)
+
+  const recordedScoreCount = useMemo(
+    () => Object.keys(highScores).length + (godotHighScore !== null ? 1 : 0),
+    [highScores, godotHighScore]
+  )
+
+  const handleOpenGodotTowerDefense = () => {
+    navigate(GODOT_TOWER_DEFENSE_META.route)
+  }
 
   const handlePlayGame = (gameId: MiniGameId) => {
     setActiveGame(gameId)
@@ -230,7 +250,7 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
 
           <div className={styles.lobbySummary} aria-label="游乐场概览">
             <span>
-              共 <span className={styles.summaryNumber}>{filteredGames.length}</span> 款精选小游戏
+              共 <span className={styles.summaryNumber}>{visibleGameCount}</span> 款精选小游戏
             </span>
             {recordedScoreCount > 0 && (
               <>
@@ -245,10 +265,103 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
 
         {/* 16:9 Theme Cover Gallery */}
         <div className={styles.gamesSection}>
-          {filteredGames.length === 0 ? (
+          {visibleGameCount === 0 ? (
             <div className={styles.emptyState}>当前分类暂无小游戏</div>
           ) : (
             <motion.div layout={!prefersReducedMotion} className={styles.gamesGrid}>
+              {showGodotCard && (
+                <motion.article
+                  key={GODOT_TOWER_DEFENSE_META.id}
+                  layout={!prefersReducedMotion ? 'position' : false}
+                  initial={
+                    prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }
+                  }
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.1 }
+                      : {
+                          duration: 0.24,
+                          ease: [0.22, 1, 0.36, 1],
+                          layout: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+                        }
+                  }
+                  style={
+                    {
+                      '--game-accent': GODOT_TOWER_DEFENSE_META.accent,
+                      '--game-accent-rgb': GODOT_TOWER_DEFENSE_META.accentRgb,
+                    } as CSSProperties
+                  }
+                  className={classNames(styles.gameCard, styles.godotFeatureCard)}
+                  data-game-id={GODOT_TOWER_DEFENSE_META.id}
+                  data-engine="godot-webgl"
+                  onClick={handleOpenGodotTowerDefense}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleOpenGodotTowerDefense()
+                    }
+                  }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`进入 ${GODOT_TOWER_DEFENSE_META.name}（${GODOT_TOWER_DEFENSE_META.engineBadge}）`}
+                >
+                  <div className={classNames(styles.coverWrap, styles.godotCoverWrap)}>
+                    <GameCover
+                      gameId="tower"
+                      accent={GODOT_TOWER_DEFENSE_META.accent}
+                      className={styles.coverArtwork}
+                    />
+                    <div className={styles.coverBadges}>
+                      <span className={styles.categoryBadge}>
+                        <span className={styles.categoryDot} aria-hidden="true" />
+                        {GODOT_TOWER_DEFENSE_META.categoryLabel}
+                      </span>
+                      <div className={styles.rightBadgeGroup}>
+                        <span className={styles.engineBadge}>
+                          {GODOT_TOWER_DEFENSE_META.engineBadge}
+                        </span>
+                        {godotHighScore !== null && (
+                          <span
+                            className={styles.scoreBadge}
+                            title={`${GODOT_TOWER_DEFENSE_META.name} 个人最高分：${godotHighScore}`}
+                          >
+                            <TrophyMiniIcon />
+                            <span>最高 {godotHighScore.toLocaleString()}</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={styles.cardBody}>
+                    <div className={styles.gameInfo}>
+                      <div className={styles.titleRow}>
+                        <h3 className={styles.gameName}>{GODOT_TOWER_DEFENSE_META.name}</h3>
+                      </div>
+                      <p className={styles.gameDescription}>
+                        {GODOT_TOWER_DEFENSE_META.description}
+                      </p>
+                    </div>
+
+                    <div className={styles.cardFooter}>
+                      <button
+                        type="button"
+                        className={styles.playBtn}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleOpenGodotTowerDefense()
+                        }}
+                      >
+                        <span>启动引擎版</span>
+                        <span className={styles.playBtnIcon} aria-hidden="true">
+                          <Play size={12} />
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </motion.article>
+              )}
               {filteredGames.map((game, index) => {
                 const highScore = highScores[game.id]
                 const isHighlighted = highlightedGameId === game.id
