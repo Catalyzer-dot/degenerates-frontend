@@ -38,8 +38,7 @@ test('every network tool uses permanent latest GitHub release download links and
     assert.ok(tool.name.trim().length > 0)
     assert.ok(tool.repoSlug.trim().length > 0)
     assert.ok(tool.environmentTags.length > 0)
-    assert.ok(tool.highlights.length > 0)
-    assert.ok(tool.privateRepoNotice.includes('GitHub Private'))
+    assert.ok(tool.privateRepoNotice.includes('GitHub'))
     assert.ok(tool.privateRepoNotice.includes('404'))
 
     for (const download of tool.downloads) {
@@ -54,12 +53,6 @@ test('every network tool uses permanent latest GitHub release download links and
         `expected download URL to end with /${download.filename}: ${download.href}`
       )
     }
-
-    assert.equal(
-      isLatestReleaseDownloadUrl(tool.checksumLink.href),
-      true,
-      `expected permanent latest download URL for checksum: ${tool.checksumLink.href}`
-    )
 
     for (const url of collectToolExternalUrls(tool)) {
       assert.ok(url.startsWith('https://github.com/'), `expected https GitHub URL: ${url}`)
@@ -77,14 +70,7 @@ test('every network tool uses permanent latest GitHub release download links and
       tool.summary,
       tool.privateRepoNotice,
       ...tool.environmentTags,
-      ...tool.highlights.flatMap((h) => [h.title, h.detail]),
-      tool.quickInstall.prefix,
-      tool.quickInstall.packageName,
-      tool.quickInstall.middle,
-      tool.quickInstall.consoleUrl,
-      tool.quickInstall.suffix,
-      ...tool.downloads.flatMap((d) => [d.label, d.filename, d.description]),
-      tool.checksumLink.label,
+      ...tool.downloads.flatMap((d) => [d.label, d.filename]),
       ...tool.repoLinks.flatMap((link) => [link.label, link.badge ?? '']),
     ].join(' ')
 
@@ -99,7 +85,7 @@ test('every network tool uses permanent latest GitHub release download links and
   }
 })
 
-test('NRouter entry exposes all required download packages and repository links', () => {
+test('NRouter entry exposes concise download packages and GitHub documentation/releases links', () => {
   const nrouter = networkTools.find((tool) => tool.id === 'nrouter')
   assert.ok(nrouter, 'expected NRouter entry in networkTools')
   assert.equal(nrouter.name, 'NRouter')
@@ -115,14 +101,6 @@ test('NRouter entry exposes all required download packages and repository links'
   assert.equal(
     downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.href,
     'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/nrouter-merlin-arm64.tar.gz'
-  )
-  assert.equal(
-    downloadHrefs.get('nrouter-linux-arm64')?.href,
-    'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/nrouter-linux-arm64'
-  )
-  assert.equal(
-    nrouter.checksumLink.href,
-    'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
   )
 
   const repoHrefs = new Set(nrouter.repoLinks.map((link) => link.href))

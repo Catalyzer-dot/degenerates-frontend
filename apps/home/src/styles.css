@@ -9,7 +9,6 @@
 :root {
   --bg: #0f0f23;
   --surface: #1a1a2e;
-  --surface-subtle: rgba(15, 15, 35, 0.55);
   --border: #2a2a4a;
   --text: #e2e8f0;
   --text-muted: #94a3b8;
@@ -49,8 +48,8 @@ body {
 
 .page-subpage {
   justify-content: flex-start;
-  padding: 3rem 2rem 2.5rem;
-  gap: 2.25rem;
+  padding: 3.5rem 2rem 2.5rem;
+  gap: 2.5rem;
 }
 
 .hero {
@@ -122,8 +121,8 @@ body {
 
 .card:focus-visible,
 .subpage-back-link:focus-visible,
-.tool-download-card:focus-visible,
-.tool-inline-link:focus-visible {
+.tool-action-btn:focus-visible,
+.tool-action-link:focus-visible {
   outline: 2px solid var(--accent, var(--accent-light));
   outline-offset: 2px;
 }
@@ -185,7 +184,7 @@ body {
 
 .subpage-content {
   width: 100%;
-  max-width: 780px;
+  max-width: 720px;
 }
 
 .subpage-topbar {
@@ -200,7 +199,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.48rem 0.85rem;
+  padding: 0.45rem 0.85rem;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -248,7 +247,7 @@ body {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.25rem;
 }
 
 .zone-header {
@@ -290,73 +289,61 @@ body {
 .zone-subtitle {
   font-size: 0.92rem;
   color: var(--text-muted);
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 .tool-list {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.15rem;
 }
 
 .tool-card {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
-  padding: 1.5rem;
-  background: linear-gradient(180deg, rgba(26, 26, 46, 0.96) 0%, rgba(22, 22, 42, 0.96) 100%);
+  gap: 1rem;
+  padding: 1.4rem 1.5rem;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
   transition:
-    border-color 0.25s,
-    box-shadow 0.25s;
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .tool-card:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.32),
-    0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.tool-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 }
 
 .tool-identity {
   display: flex;
   align-items: flex-start;
-  gap: 0.95rem;
+  gap: 0.9rem;
   min-width: 0;
 }
 
 .tool-icon {
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
 }
 
 .tool-icon svg {
-  width: 23px;
-  height: 23px;
+  width: 22px;
+  height: 22px;
 }
 
 .tool-title-block {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
   min-width: 0;
 }
 
@@ -369,7 +356,7 @@ body {
 
 .tool-title-row h2 {
   font-family: 'Fredoka', sans-serif;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--text);
   line-height: 1.2;
@@ -379,21 +366,10 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.78rem;
   color: var(--text-muted);
-  background: rgba(15, 15, 35, 0.7);
+  background: rgba(15, 15, 35, 0.65);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 0.14rem 0.45rem;
-}
-
-.tool-version-badge {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--accent) 85%, #ffffff);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  border-radius: 999px;
-  padding: 0.14rem 0.55rem;
+  padding: 0.12rem 0.45rem;
 }
 
 .tool-env-tags {
@@ -406,9 +382,9 @@ body {
 .tool-env-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0.2rem 0.55rem;
-  border-radius: 7px;
-  font-size: 0.76rem;
+  padding: 0.18rem 0.52rem;
+  border-radius: 6px;
+  font-size: 0.74rem;
   font-weight: 500;
   color: #cbd5e1;
   background: rgba(124, 58, 237, 0.1);
@@ -417,303 +393,80 @@ body {
 
 .tool-summary {
   font-size: 0.92rem;
-  line-height: 1.65;
-  color: #cbd5e1;
-}
-
-.tool-highlights {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  padding: 0.9rem 1rem;
-  background: var(--surface-subtle);
-  border: 1px solid rgba(42, 42, 74, 0.85);
-  border-radius: 10px;
-}
-
-.tool-highlight-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  font-size: 0.85rem;
-  line-height: 1.55;
-  color: var(--text-muted);
-}
-
-.tool-highlight-item strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.tool-highlight-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
-  margin-top: 0.48rem;
-}
-
-.tool-install-guide {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.8rem 1rem;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 8%, rgba(15, 15, 35, 0.6));
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
-  font-size: 0.84rem;
   line-height: 1.6;
   color: #cbd5e1;
 }
 
-.tool-install-guide strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.tool-install-guide code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.78rem;
-  color: #bae6fd;
-  background: rgba(15, 15, 35, 0.75);
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  border-radius: 5px;
-  padding: 0.08rem 0.35rem;
-  word-break: break-all;
-}
-
-.tool-install-icon {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  margin-top: 0.14rem;
-  color: var(--accent);
-}
-
-.tool-install-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.tool-downloads-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.tool-downloads-header {
+.tool-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
+  padding-top: 0.25rem;
 }
 
-.tool-downloads-header h3 {
-  font-family: 'Fredoka', system-ui, sans-serif;
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.tool-private-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  font-size: 0.79rem;
-  line-height: 1.5;
-  color: #c4b5fd;
-  background: rgba(124, 58, 237, 0.1);
-  border: 1px solid rgba(167, 139, 250, 0.24);
-  border-radius: 10px;
-  padding: 0.55rem 0.8rem;
-}
-
-.tool-private-notice svg {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  margin-top: 0.18rem;
-  color: var(--accent-light);
-}
-
-.tool-downloads-primary {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
-}
-
-.tool-downloads-secondary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-.tool-download-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.95rem 1.05rem;
-  border-radius: 11px;
-  background: rgba(15, 15, 35, 0.62);
-  border: 1px solid var(--border);
-  text-decoration: none;
-  color: var(--text);
-  transition:
-    border-color 0.2s,
-    transform 0.2s,
-    background-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.tool-download-card:hover {
-  border-color: var(--accent);
-  background: rgba(24, 24, 52, 0.9);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
-}
-
-.tool-download-card-featured {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent) 14%, rgba(15, 15, 35, 0.8)) 0%,
-    rgba(124, 58, 237, 0.12) 100%
-  );
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
-}
-
-.tool-download-card-featured:hover {
-  border-color: var(--accent);
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.32),
-    0 0 18px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
-.tool-download-top {
+.tool-action-group {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.tool-download-title-group {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   flex-wrap: wrap;
 }
 
-.tool-download-label {
-  font-family: 'Fredoka', system-ui, sans-serif;
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.tool-recommended-badge {
+.tool-action-btn,
+.tool-action-link {
   display: inline-flex;
   align-items: center;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
-  color: #e0f2fe;
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.tool-download-icon {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  color: var(--text-muted);
-  transition:
-    color 0.2s,
-    transform 0.2s;
-}
-
-.tool-download-card:hover .tool-download-icon {
-  color: var(--accent);
-  transform: translateY(2px);
-}
-
-.tool-download-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.tool-download-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.tool-filename {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.78rem;
-  color: #bae6fd;
-  word-break: break-all;
-}
-
-.tool-filesize {
-  font-size: 0.76rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.tool-download-desc {
-  font-size: 0.8rem;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.tool-links-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  flex-wrap: wrap;
-  padding-top: 0.95rem;
-  border-top: 1px solid rgba(42, 42, 74, 0.85);
-}
-
-.tool-repo-links {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.tool-inline-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.42rem 0.72rem;
-  border-radius: 8px;
-  background: rgba(15, 15, 35, 0.55);
-  border: 1px solid var(--border);
-  color: #cbd5e1;
+  gap: 0.42rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 9px;
   text-decoration: none;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 500;
   transition:
     border-color 0.2s,
     color 0.2s,
-    background-color 0.2s;
+    background-color 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
-.tool-inline-link:hover {
+.tool-action-btn {
+  background: rgba(15, 15, 35, 0.6);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.tool-action-btn:hover {
+  border-color: var(--accent);
+  background: rgba(24, 24, 52, 0.9);
+  transform: translateY(-1px);
+}
+
+.tool-action-btn-primary {
+  background: color-mix(in srgb, var(--accent) 16%, rgba(15, 15, 35, 0.75));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.tool-action-btn-primary:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.tool-action-link {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: #cbd5e1;
+}
+
+.tool-action-link:hover {
   border-color: var(--accent);
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 12%, rgba(15, 15, 35, 0.8));
+  background: color-mix(in srgb, var(--accent) 10%, rgba(15, 15, 35, 0.6));
 }
 
-.tool-inline-link svg {
+.tool-action-btn svg,
+.tool-action-link svg {
   flex-shrink: 0;
   width: 14px;
   height: 14px;
@@ -721,14 +474,45 @@ body {
   transition: color 0.2s;
 }
 
-.tool-inline-link:hover svg {
+.tool-action-btn-primary svg,
+.tool-action-btn:hover svg,
+.tool-action-link:hover svg {
   color: var(--accent);
 }
 
-.tool-inline-badge {
+.tool-recommended-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: #e0f2fe;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.tool-action-badge {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.72rem;
   color: #7dd3fc;
+}
+
+.tool-footnote {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(42, 42, 74, 0.7);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+.tool-footnote svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
 }
 
 .footer {
@@ -747,10 +531,6 @@ body {
   .grid {
     grid-template-columns: 1fr;
     grid-auto-rows: auto;
-  }
-
-  .tool-downloads-secondary {
-    grid-template-columns: 1fr;
   }
 
   .tool-card {
@@ -773,17 +553,14 @@ body {
     padding-right: 3.25rem;
   }
 
-  .tool-links-footer {
+  .tool-actions,
+  .tool-action-group {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .tool-repo-links {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .tool-inline-link {
+  .tool-action-btn,
+  .tool-action-link {
     justify-content: center;
   }
 }
