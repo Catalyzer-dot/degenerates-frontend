@@ -33,7 +33,7 @@ export interface NetworkTool {
   readonly summary: string
   readonly highlights?: readonly NetworkToolHighlight[]
   readonly environmentTags: readonly string[]
-  readonly privateRepoNotice: string
+  readonly distributionNotice: string
   readonly downloads: readonly NetworkToolDownload[]
   readonly repoLinks: readonly NetworkToolLink[]
 }
@@ -58,15 +58,17 @@ export const NETWORK_TOOLS_SECTION: NetworkToolsSectionMeta = {
 
 export const NROUTER_LATEST_VERSION = nrouterRelease.latestVersion
 
-const NROUTER_REPO_URL = 'https://github.com/echo-valley/merlin-anyconnect-router'
-const NROUTER_LATEST_DOWNLOAD_BASE = `${NROUTER_REPO_URL}/releases/latest/download`
-const LATEST_RELEASE_DOWNLOAD_PATH_RE = /^\/[^/]+\/[^/]+\/releases\/latest\/download\/[^/]+$/
+const PUBLIC_RELEASES_REPO_URL = 'https://github.com/echo-valley/releases'
+const NROUTER_DOCS_URL = `${PUBLIC_RELEASES_REPO_URL}/tree/main/nrouter`
+const NROUTER_LATEST_DOWNLOAD_BASE = `${PUBLIC_RELEASES_REPO_URL}/releases/download/nrouter-latest`
+const PUBLIC_LATEST_DOWNLOAD_PATH_RE =
+  /^\/echo-valley\/releases\/releases\/download\/[a-z0-9-]+-latest\/[^/]+$/
 
 export const networkTools: readonly NetworkTool[] = [
   {
     id: 'nrouter',
     name: 'NRouter',
-    repoSlug: 'merlin-anyconnect-router',
+    repoSlug: 'releases/nrouter',
     latestVersion: NROUTER_LATEST_VERSION,
     icon: 'router',
     accent: '#38bdf8',
@@ -92,7 +94,7 @@ export const networkTools: readonly NetworkTool[] = [
       },
     ],
     environmentTags: ['Asuswrt-Merlin ARM64', 'RT-AX86U'],
-    privateRepoNotice: '私有仓库，访问与下载需登录已授权的 GitHub 账号（未授权时将显示 404）。',
+    distributionNotice: '公开产物分发仓，免登录直接下载；源码托管于私有仓库。',
     downloads: [
       {
         id: 'koolcenter-arm64',
@@ -113,13 +115,13 @@ export const networkTools: readonly NetworkTool[] = [
     repoLinks: [
       {
         id: 'github-docs',
-        label: 'GitHub 文档与安装说明',
-        href: NROUTER_REPO_URL,
+        label: '安装说明与校验清单',
+        href: NROUTER_DOCS_URL,
       },
       {
         id: 'github-releases',
-        label: 'Releases 全部版本',
-        href: `${NROUTER_REPO_URL}/releases`,
+        label: '版本发布与更新日志',
+        href: `${PUBLIC_RELEASES_REPO_URL}/releases/tag/nrouter-${NROUTER_LATEST_VERSION}`,
         badge: NROUTER_LATEST_VERSION,
       },
     ],
@@ -132,7 +134,7 @@ export function isLatestReleaseDownloadUrl(url: string): boolean {
     return (
       parsed.protocol === 'https:' &&
       parsed.hostname === 'github.com' &&
-      LATEST_RELEASE_DOWNLOAD_PATH_RE.test(parsed.pathname)
+      PUBLIC_LATEST_DOWNLOAD_PATH_RE.test(parsed.pathname)
     )
   } catch {
     return false

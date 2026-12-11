@@ -50,7 +50,7 @@ function ToolIcon({ kind }: { kind: NetworkToolIconKind }) {
   return kind === 'router' ? <RouterIcon /> : <GlobeNetworkIcon />
 }
 
-function LockIcon() {
+function PublicReleaseIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -61,8 +61,8 @@ function LockIcon() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <rect x="4" y="11" width="16" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="m9 12 2 2 4-4" />
     </svg>
   )
 }
@@ -191,8 +191,8 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
         </div>
 
         <p className="tool-footnote">
-          <LockIcon />
-          <span>{tool.privateRepoNotice}</span>
+          <PublicReleaseIcon />
+          <span>{tool.distributionNotice}</span>
         </p>
       </div>
     </article>

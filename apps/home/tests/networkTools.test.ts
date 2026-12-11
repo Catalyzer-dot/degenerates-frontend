@@ -39,8 +39,10 @@ test('every network tool uses permanent latest GitHub release download links and
     assert.ok(tool.name.trim().length > 0)
     assert.ok(tool.repoSlug.trim().length > 0)
     assert.ok(tool.environmentTags.length > 0)
-    assert.ok(tool.privateRepoNotice.includes('GitHub'))
-    assert.ok(tool.privateRepoNotice.includes('404'))
+    assert.ok(tool.distributionNotice.includes('公开'))
+    assert.ok(tool.distributionNotice.includes('免登录'))
+    assert.equal(tool.distributionNotice.includes('404'), false)
+    assert.equal(tool.distributionNotice.includes('需登录'), false)
 
     for (const download of tool.downloads) {
       assert.equal(
@@ -70,7 +72,7 @@ test('every network tool uses permanent latest GitHub release download links and
       tool.latestVersion,
       tool.summary,
       ...(tool.highlights?.flatMap((item) => [item.label, item.detail]) ?? []),
-      tool.privateRepoNotice,
+      tool.distributionNotice,
       ...tool.environmentTags,
       ...tool.downloads.flatMap((d) => [d.label, d.filename, d.size ?? '']),
       ...tool.repoLinks.flatMap((link) => [link.label, link.badge ?? '']),
@@ -94,7 +96,7 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
   const nrouter = networkTools.find((tool) => tool.id === 'nrouter')
   assert.ok(nrouter, 'expected NRouter entry in networkTools')
   assert.equal(nrouter.name, 'NRouter')
-  assert.equal(nrouter.repoSlug, 'merlin-anyconnect-router')
+  assert.equal(nrouter.repoSlug, 'releases/nrouter')
   assert.equal(NROUTER_LATEST_VERSION, nrouterRelease.latestVersion)
   assert.match(NROUTER_LATEST_VERSION, NROUTER_VERSION_RE)
   assert.equal(nrouter.latestVersion, NROUTER_LATEST_VERSION)
@@ -124,7 +126,7 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
   const downloadHrefs = new Map(nrouter.downloads.map((d) => [d.filename, d]))
   assert.equal(
     downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.href,
-    'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nrouter_koolcenter_arm64.tar.gz'
+    'https://github.com/echo-valley/releases/releases/download/nrouter-latest/nrouter_koolcenter_arm64.tar.gz'
   )
   assert.equal(
     downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.size,
@@ -133,58 +135,74 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
   assert.equal(downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.recommended, true)
   assert.equal(
     downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.href,
-    'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nrouter-merlin-arm64.tar.gz'
+    'https://github.com/echo-valley/releases/releases/download/nrouter-latest/nrouter-merlin-arm64.tar.gz'
   )
   assert.equal(downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.size, nrouterRelease.merlinSize)
 
   const repoHrefs = new Set(nrouter.repoLinks.map((link) => link.href))
-  assert.ok(repoHrefs.has('https://github.com/echo-valley/merlin-anyconnect-router'))
-  assert.ok(repoHrefs.has('https://github.com/echo-valley/merlin-anyconnect-router/releases'))
+  assert.ok(repoHrefs.has('https://github.com/echo-valley/releases/tree/main/nrouter'))
+  assert.ok(
+    repoHrefs.has(
+      `https://github.com/echo-valley/releases/releases/tag/nrouter-${NROUTER_LATEST_VERSION}`
+    )
+  )
 
   const releasesLink = nrouter.repoLinks.find((link) => link.id === 'github-releases')
   assert.ok(releasesLink?.badge?.includes(NROUTER_LATEST_VERSION))
 })
 
-test('isLatestReleaseDownloadUrl validates GitHub permanent download links strictly', () => {
+test('isLatestReleaseDownloadUrl validates public echo-valley/releases permanent download links strictly', () => {
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'https://github.com/echo-valley/releases/releases/download/nrouter-latest/nrouter_koolcenter_arm64.tar.gz'
     ),
     true
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      `https://github.com/echo-valley/merlin-anyconnect-router/releases/download/${NROUTER_LATEST_VERSION}/SHA256SUMS`
+      'https://github.com/echo-valley/releases/releases/download/nrouter-latest/nrouter-merlin-arm64.tar.gz'
+    ),
+    true
+  )
+  assert.equal(
+    isLatestReleaseDownloadUrl(
+      'https://github.com/echo-valley/releases/releases/download/nrouter-latest/SHA256SUMS'
+    ),
+    true
+  )
+  assert.equal(
+    isLatestReleaseDownloadUrl(
+      `https://github.com/echo-valley/releases/releases/download/nrouter-${NROUTER_LATEST_VERSION}/SHA256SUMS`
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/extra/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nested/SHA256SUMS'
+      'https://github.com/echo-valley/releases/releases/download/nrouter-latest/nested/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/'
+      'https://github.com/echo-valley/releases/releases/download/nrouter-latest/'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'http://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'http://github.com/echo-valley/releases/releases/download/nrouter-latest/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://example.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'https://example.com/echo-valley/releases/releases/download/nrouter-latest/SHA256SUMS'
     ),
     false
   )
