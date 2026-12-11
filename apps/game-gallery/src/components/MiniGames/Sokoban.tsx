@@ -27,6 +27,12 @@ import {
   type GameModalHint,
 } from './shared'
 import {
+  SokobanCrateArt,
+  SokobanDroneArt,
+  SokobanTargetSocketArt,
+  type SokobanCrateVisualState,
+} from './SokobanArt'
+import {
   DPAD_INITIAL_DELAY_MS,
   DPAD_REPEAT_INTERVAL_MS,
   KEY_REPEAT_INTERVAL_MS,
@@ -54,10 +60,19 @@ import {
 } from '../../utils/sokoban'
 import styles from './Sokoban.module.scss'
 
+type PlayerMotionKind = 'none' | 'walk' | 'push' | 'bump'
+
 interface SokobanControllerState {
   game: SokobanState
   records: SokobanRecordsMap
   lastClear: Omit<SokobanSaveResult, 'records'> | null
+  boardEpoch: number
+  droneAngle: number
+  motionSeq: number
+  motionKind: PlayerMotionKind
+  motionDir: SokobanDirection
+  lockPulseSeq: number
+  boxLockPulses: Record<number, number>
 }
 
 interface ViewportSize {
@@ -82,6 +97,27 @@ const SOKOBAN_HINTS: readonly GameModalHint[] = [
   { keys: ['Enter'], label: '下一关' },
 ]
 
+/** Default drone SVG faces down (+Y); clockwise degrees map cleanly to cardinal directions. */
+const FACING_TARGET_ANGLE: Record<SokobanDirection, number> = {
+  down: 0,
+  left: 90,
+  up: 180,
+  right: -90,
+}
+
+const DIRECTION_VECTORS: Record<SokobanDirection, { x: number; y: number }> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+}
+
+function computeShortestDroneAngle(currentAngle: number, facing: SokobanDirection): number {
+  const target = FACING_TARGET_ANGLE[facing]
+  const delta = ((((target - currentAngle) % 360) + 540) % 360) - 180
+  return currentAngle + delta
+}
+
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
@@ -99,11 +135,41 @@ function readViewportSize(): ViewportSize {
 }
 
 function createInitialControllerState(): SokobanControllerState {
+  const initialGame = createSokobanState(0)
   return {
-    game: createSokobanState(0),
+    game: initialGame,
     records: readSokobanRecords(),
     lastClear: null,
+    boardEpoch: 0,
+    droneAngle: FACING_TARGET_ANGLE[initialGame.facing],
+    motionSeq: 0,
+    motionKind: 'none',
+    motionDir: initialGame.facing,
+    lockPulseSeq: 0,
+    boxLockPulses: {},
   }
+}
+
+function pruneOffTargetLockPulses(
+  pulses: Record<number, number>,
+  game: SokobanState
+): Record<number, number> {
+  let changed = false
+  const next: Record<number, number> = {}
+  for (const box of game.boxes) {
+    const seq = pulses[box.id]
+    if (seq !== undefined) {
+      if (game.terrain[box.y]?.[box.x] === 'target') {
+        next[box.id] = seq
+      } else {
+        changed = true
+      }
+    }
+  }
+  if (!changed && Object.keys(next).length === Object.keys(pulses).length) {
+    return pulses
+  }
+  return next
 }
 
 function sokobanControllerReducer(
@@ -111,8 +177,85 @@ function sokobanControllerReducer(
   action: SokobanAction
 ): SokobanControllerState {
   const nextGame = sokobanReducer(prev.game, action)
+
+  // Blocked move (wall or immovable box) on fresh press triggers tactile wall-bump micro-shake
   if (nextGame === prev.game) {
+    if (action.type === 'MOVE' && !prev.game.isComplete && !action.isRepeat) {
+      return {
+        ...prev,
+        motionSeq: prev.motionSeq + 1,
+        motionKind: 'bump',
+        motionDir: action.direction,
+      }
+    }
     return prev
+  }
+
+  // Instant board remount on RESET / SELECT_LEVEL / NEXT_LEVEL so entities never fly across board
+  if (action.type === 'RESET' || action.type === 'SELECT_LEVEL' || action.type === 'NEXT_LEVEL') {
+    return {
+      game: nextGame,
+      records: prev.records,
+      lastClear: null,
+      boardEpoch: prev.boardEpoch + 1,
+      droneAngle: FACING_TARGET_ANGLE[nextGame.facing],
+      motionSeq: 0,
+      motionKind: 'none',
+      motionDir: nextGame.facing,
+      lockPulseSeq: prev.lockPulseSeq,
+      boxLockPulses: {},
+    }
+  }
+
+  // Undo step
+  if (action.type === 'UNDO') {
+    return {
+      ...prev,
+      game: nextGame,
+      droneAngle: computeShortestDroneAngle(prev.droneAngle, nextGame.facing),
+      motionKind: 'none',
+      motionDir: nextGame.facing,
+      boxLockPulses: pruneOffTargetLockPulses(prev.boxLockPulses, nextGame),
+    }
+  }
+
+  // Repeat auto-brake engaged (moves unchanged, only brake flag changed)
+  if (action.type === 'MOVE' && nextGame.moves === prev.game.moves) {
+    return {
+      ...prev,
+      game: nextGame,
+    }
+  }
+
+  // Actual walk or push move
+  const nextDroneAngle = computeShortestDroneAngle(prev.droneAngle, nextGame.facing)
+  let nextLockPulseSeq = prev.lockPulseSeq
+  let nextBoxLockPulses = pruneOffTargetLockPulses(prev.boxLockPulses, nextGame)
+
+  if (nextGame.isPushing && nextGame.lastPushedBoxId !== null) {
+    const pushedId = nextGame.lastPushedBoxId
+    const prevBox = prev.game.boxes.find((b) => b.id === pushedId)
+    const nextBox = nextGame.boxes.find((b) => b.id === pushedId)
+    const wasOnTarget = prevBox ? prev.game.terrain[prevBox.y]?.[prevBox.x] === 'target' : false
+    const nowOnTarget = nextBox ? nextGame.terrain[nextBox.y]?.[nextBox.x] === 'target' : false
+    if (!wasOnTarget && nowOnTarget) {
+      nextLockPulseSeq += 1
+      nextBoxLockPulses = {
+        ...nextBoxLockPulses,
+        [pushedId]: nextLockPulseSeq,
+      }
+    }
+  }
+
+  const baseMoveState: SokobanControllerState = {
+    ...prev,
+    game: nextGame,
+    droneAngle: nextDroneAngle,
+    motionSeq: prev.motionSeq + 1,
+    motionKind: nextGame.isPushing ? 'push' : 'walk',
+    motionDir: action.type === 'MOVE' ? action.direction : nextGame.facing,
+    lockPulseSeq: nextLockPulseSeq,
+    boxLockPulses: nextBoxLockPulses,
   }
 
   if (action.type === 'MOVE' && !prev.game.isComplete && nextGame.isComplete) {
@@ -123,7 +266,7 @@ function sokobanControllerReducer(
       nextGame.pushes
     )
     return {
-      game: nextGame,
+      ...baseMoveState,
       records: merged.records,
       lastClear: {
         stars: merged.stars,
@@ -136,16 +279,7 @@ function sokobanControllerReducer(
     }
   }
 
-  const clearedOnResetOrSwitch =
-    action.type === 'RESET' || action.type === 'SELECT_LEVEL' || action.type === 'NEXT_LEVEL'
-      ? null
-      : prev.lastClear
-
-  return {
-    game: nextGame,
-    records: prev.records,
-    lastClear: clearedOnResetOrSwitch,
-  }
+  return baseMoveState
 }
 
 function mapKeyToDirection(key: string): SokobanDirection | null {
@@ -176,7 +310,17 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [viewport, setViewport] = useState<ViewportSize>(readViewportSize)
   const [initialLobbyBest] = useState<number>(() => readMiniGameHighScore('sokoban') ?? 0)
 
-  const { game, records, lastClear } = controller
+  const {
+    game,
+    records,
+    lastClear,
+    boardEpoch,
+    droneAngle,
+    motionSeq,
+    motionKind,
+    motionDir,
+    boxLockPulses,
+  } = controller
   const currentLevelConfig = SOKOBAN_LEVELS[game.levelIndex]
   const currentLevelRecord = records[game.levelIndex] ?? null
 
@@ -306,39 +450,64 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  // Responsive layout mode and --tile-size computation
-  const isSideBySide = viewport.width >= 680 || (viewport.width >= 500 && viewport.height <= 500)
-  const isCompactLandscape = viewport.height <= 500 && viewport.width >= 500
+  // Responsive layout modes aligned with @media (max-height: 540px) and (orientation: landscape)
+  const isCompactLandscape =
+    viewport.height <= 540 && viewport.width > viewport.height && viewport.width >= 480
+  const isSideBySide = viewport.width >= 680 || isCompactLandscape
+  const showFooterHints = !isCompactLandscape && viewport.width > 540 && viewport.height > 620
 
   const tileSize = useMemo(() => {
-    const modalMaxW = Math.min(viewport.width - (viewport.width <= 640 ? 12 : 24), 740)
+    const modalMaxW = Math.min(viewport.width - (viewport.width <= 640 ? 12 : 24), 760)
+    if (isCompactLandscape) {
+      const rightPanelWidth = Math.min(260, Math.max(244, Math.floor(modalMaxW * 0.42)))
+      const availableWidth = Math.max(150, modalMaxW - rightPanelWidth - 44)
+      const availableHeight = Math.max(150, viewport.height - 96)
+      return computeSokobanTileSize({
+        cols: game.cols,
+        rows: game.rows,
+        availableWidth,
+        availableHeight,
+        minTileSize: 18,
+        maxTileSize: 48,
+      })
+    }
+
     if (isSideBySide) {
-      const sidePanelWidth = isCompactLandscape ? 164 : 176
-      const availableWidth = Math.max(160, modalMaxW - sidePanelWidth - 64)
-      const verticalChrome = isCompactLandscape ? 156 : 244
+      const sidePanelWidth = 196
+      const availableWidth = Math.max(180, modalMaxW - sidePanelWidth - 68)
+      const verticalChrome = showFooterHints ? 256 : 216
       const availableHeight = Math.max(160, viewport.height - verticalChrome)
       return computeSokobanTileSize({
         cols: game.cols,
         rows: game.rows,
         availableWidth,
         availableHeight,
-        minTileSize: 20,
-        maxTileSize: 48,
+        minTileSize: 22,
+        maxTileSize: 50,
       })
     }
 
-    const availableWidth = Math.max(180, modalMaxW - 36)
-    const verticalChrome = viewport.height <= 600 ? 356 : 386
+    // Portrait stacked mode: fits 320px~679px width and up to 9-column boards with zero scrollbar
+    const availableWidth = Math.max(180, modalMaxW - 34)
+    const verticalChrome = showFooterHints ? 392 : viewport.height <= 640 ? 330 : 352
     const availableHeight = Math.max(160, viewport.height - verticalChrome)
     return computeSokobanTileSize({
       cols: game.cols,
       rows: game.rows,
       availableWidth,
       availableHeight,
-      minTileSize: 22,
-      maxTileSize: 44,
+      minTileSize: 20,
+      maxTileSize: 46,
     })
-  }, [viewport.width, viewport.height, isSideBySide, isCompactLandscape, game.cols, game.rows])
+  }, [
+    viewport.width,
+    viewport.height,
+    isSideBySide,
+    isCompactLandscape,
+    showFooterHints,
+    game.cols,
+    game.rows,
+  ])
 
   // Board pointer swipe (>= 24px, axis ratio > 1.35) + adjacent 1-tile tap (< 10px)
   const handleBoardPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -485,6 +654,29 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     '--rows': game.rows,
   } as CSSProperties
 
+  const motionVec = DIRECTION_VECTORS[motionDir]
+  const isHorizontalMotion = motionDir === 'left' || motionDir === 'right'
+  const motionParity = motionSeq % 2 === 0 ? 'A' : 'B'
+  const playerMotionClass =
+    motionKind === 'push'
+      ? styles[`dronePush${motionParity}`]
+      : motionKind === 'bump'
+        ? styles[`droneBump${motionParity}`]
+        : motionKind === 'walk'
+          ? styles[`droneWalk${motionParity}`]
+          : undefined
+
+  const playerMotionStyle = {
+    '--mdx': motionVec.x,
+    '--mdy': motionVec.y,
+    '--push-sx': isHorizontalMotion ? 0.88 : 1.1,
+    '--push-sy': isHorizontalMotion ? 1.1 : 0.88,
+  } as CSSProperties
+
+  const droneRotorStyle = {
+    '--drone-angle': `${droneAngle}deg`,
+  } as CSSProperties
+
   return (
     <GameModal
       title="推箱子"
@@ -492,9 +684,9 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentColor={SOKOBAN_META?.accent ?? '#14b8a6'}
       accentRgb={SOKOBAN_META?.accentRgb ?? '20, 184, 166'}
       onClose={onClose}
-      maxWidth={740}
+      maxWidth={760}
       compactBody
-      hints={isCompactLandscape ? undefined : SOKOBAN_HINTS}
+      hints={showFooterHints ? SOKOBAN_HINTS : undefined}
       headerActions={
         <div className={styles.headerScorePill} aria-label={`总积分 ${displayHighScore}`}>
           <Trophy size={13} aria-hidden="true" />
@@ -576,7 +768,11 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         {/* Main interactive play area (board + responsive D-Pad) */}
         <div className={styles.playArea}>
-          <div className={styles.stageWrap}>
+          <div
+            className={classNames(styles.stageWrap, {
+              [styles.stageWrapDeadlock]: hasDeadlock,
+            })}
+          >
             <div
               ref={boardRef}
               className={styles.board}
@@ -605,18 +801,28 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                         data-x={x}
                         data-y={y}
                         data-deadlock-zone={isDeadZone ? 'true' : 'false'}
-                      />
+                      >
+                        {terrainType === 'target' ? (
+                          <SokobanTargetSocketArt className={styles.targetSocketSvg} />
+                        ) : null}
+                      </div>
                     )
                   })
                 )}
               </div>
 
-              {/* Layer 2 (z-index: 10): Dynamic translate3d entity layer */}
-              <div className={styles.entityLayer} aria-hidden="true">
+              {/* Layer 2 (z-index: 10): Dynamic translate3d entity layer (remounts on epoch change to prevent fly-across) */}
+              <div key={boardEpoch} className={styles.entityLayer} aria-hidden="true">
                 {game.boxes.map((box) => {
                   const onTarget = game.terrain[box.y]?.[box.x] === 'target'
                   const isDeadlocked = deadlockedSet.has(box.id)
                   const isJustPushed = game.isPushing && game.lastPushedBoxId === box.id
+                  const lockPulse = boxLockPulses[box.id]
+                  const crateState: SokobanCrateVisualState = isDeadlocked
+                    ? 'deadlocked'
+                    : onTarget
+                      ? 'locked'
+                      : 'normal'
                   const boxStyle = {
                     '--x': box.x,
                     '--y': box.y,
@@ -637,7 +843,16 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                       data-deadlocked={isDeadlocked ? 'true' : 'false'}
                       data-just-pushed={isJustPushed ? 'true' : 'false'}
                     >
-                      <div className={styles.boxVisual} />
+                      <div className={styles.boxVisual}>
+                        {onTarget && lockPulse !== undefined ? (
+                          <span
+                            key={`lock-${lockPulse}`}
+                            className={styles.boxLockRing}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        <SokobanCrateArt state={crateState} className={styles.crateSvg} />
+                      </div>
                     </div>
                   )
                 })}
@@ -658,7 +873,20 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   data-pushing={game.isPushing ? 'true' : 'false'}
                   data-on-target={playerOnTarget ? 'true' : 'false'}
                 >
-                  <div className={styles.playerVisual} />
+                  <div className={styles.playerVisual}>
+                    <div
+                      className={classNames(styles.playerMotion, playerMotionClass)}
+                      style={playerMotionStyle}
+                    >
+                      <div className={styles.droneRotor} style={droneRotorStyle}>
+                        <SokobanDroneArt
+                          isPushing={game.isPushing}
+                          onTarget={playerOnTarget}
+                          className={styles.droneSvg}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -667,8 +895,8 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             {hasDeadlock && (
               <div className={styles.deadlockBanner} role="status" aria-live="polite">
                 <div className={styles.deadlockText}>
-                  <AlertTriangle size={14} aria-hidden="true" />
-                  <span>箱子已陷入死角，按 Z 撤销或 R 重置</span>
+                  <AlertTriangle size={14} className={styles.deadlockIcon} aria-hidden="true" />
+                  <span>箱子陷入死角，建议撤销或重置</span>
                 </div>
                 <div className={styles.deadlockActions}>
                   <button
@@ -685,195 +913,212 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </div>
               </div>
             )}
-
-            {/* Level completion / Final 8-level summary overlay */}
-            {game.isComplete && (
-              <div className={styles.completeOverlay} role="dialog" aria-label="关卡结算">
-                <div className={styles.completeCard}>
-                  <div className={styles.completeBadge}>
-                    {isFinalLevel ? '全关终局达成' : `第 ${currentLevelConfig.id} 关通关`}
-                  </div>
-                  <h3 className={styles.completeTitle}>
-                    {isFinalLevel ? '仓储大师通关！' : `${currentLevelConfig.name} · 完成`}
-                  </h3>
-
-                  <div
-                    className={styles.starRow}
-                    aria-label={`本次获得 ${lastClear?.stars ?? 1} 星`}
-                  >
-                    {[1, 2, 3].map((slot) => {
-                      const earned = slot <= (lastClear?.stars ?? 1)
-                      return (
-                        <Star
-                          key={slot}
-                          size={22}
-                          className={classNames(styles.starIcon, {
-                            [styles.starEarned]: earned,
-                          })}
-                          fill={earned ? 'currentColor' : 'none'}
-                          aria-hidden="true"
-                        />
-                      )
-                    })}
-                  </div>
-
-                  <div className={styles.summaryGrid}>
-                    <div className={styles.summaryItem}>
-                      <span className={styles.summaryLabel}>本次步数</span>
-                      <strong className={styles.summaryValue}>
-                        {game.moves}
-                        <span className={styles.summaryMuted}>
-                          {' '}
-                          / 最优 {currentLevelConfig.optimalMoves}
-                        </span>
-                      </strong>
-                    </div>
-                    <div className={styles.summaryItem}>
-                      <span className={styles.summaryLabel}>推箱次数</span>
-                      <strong className={styles.summaryValue}>{game.pushes}</strong>
-                    </div>
-                    <div className={styles.summaryItem}>
-                      <span className={styles.summaryLabel}>本关得分</span>
-                      <strong className={styles.summaryValue}>
-                        {lastClear?.levelScore ?? 0}
-                        {lastClear?.isNewBestMoves && !lastClear.isFirstClear && (
-                          <span className={styles.newRecordTag}>新佳</span>
-                        )}
-                      </strong>
-                    </div>
-                    <div className={styles.summaryItem}>
-                      <span className={styles.summaryLabel}>累计总分</span>
-                      <strong className={styles.summaryValue}>{totalScore}</strong>
-                    </div>
-                  </div>
-
-                  {isFinalLevel && (
-                    <div className={styles.finalSummaryBox}>
-                      <div className={styles.finalSummaryRow}>
-                        <span>全 8 关进度</span>
-                        <strong>
-                          {clearedLevelsCount} / {SOKOBAN_LEVELS.length} 关
-                        </strong>
-                      </div>
-                      <div className={styles.finalSummaryRow}>
-                        <span>全 8 关总星数</span>
-                        <strong>
-                          {totalStars} / {TOTAL_MAX_STARS} ★
-                        </strong>
-                      </div>
-                      <div className={styles.finalSummaryRow}>
-                        <span>大厅总积分</span>
-                        <strong>{totalScore}</strong>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className={styles.completeActions}>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={handleResetClick}
-                    >
-                      重玩本关
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.primaryBtn}
-                      onClick={handleNextLevelClick}
-                    >
-                      {isFinalLevel ? '从第 1 关重来' : '下一关 (Enter)'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Responsive Virtual D-Pad + quick Undo / Reset controls */}
+          {/* Responsive Virtual D-Pad + Symmetric Flanking Tactical Undo / Reset Controls */}
           <div className={styles.controlDeck} aria-label="触控方向与快捷操作">
-            <div className={styles.dpadGrid}>
+            <div className={styles.tacticalUndoSlot}>
               <button
                 type="button"
-                className={classNames(styles.dpadBtn, styles.dpadUp)}
-                aria-label="向上移动"
-                disabled={game.isComplete}
-                onClick={(e) => e.currentTarget.blur()}
-                onPointerDown={handleDpadPointerDown('up')}
-                onPointerUp={stopDpadRepeat}
-                onPointerCancel={stopDpadRepeat}
-                onPointerLeave={stopDpadRepeat}
-                onBlur={stopDpadRepeat}
+                className={classNames(styles.tacticalBtn, {
+                  [styles.tacticalBtnAlert]: hasDeadlock && canUndo,
+                })}
+                onClick={handleUndoClick}
+                disabled={!canUndo}
+                aria-label="撤销一步"
+                title="撤销一步 (Z / Backspace / Ctrl+Z)"
               >
-                <ArrowUp size={20} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={classNames(styles.dpadBtn, styles.dpadLeft)}
-                aria-label="向左移动"
-                disabled={game.isComplete}
-                onClick={(e) => e.currentTarget.blur()}
-                onPointerDown={handleDpadPointerDown('left')}
-                onPointerUp={stopDpadRepeat}
-                onPointerCancel={stopDpadRepeat}
-                onPointerLeave={stopDpadRepeat}
-                onBlur={stopDpadRepeat}
-              >
-                <ArrowLeft size={20} aria-hidden="true" />
-              </button>
-              <div className={styles.dpadCenter} aria-hidden="true" />
-              <button
-                type="button"
-                className={classNames(styles.dpadBtn, styles.dpadRight)}
-                aria-label="向右移动"
-                disabled={game.isComplete}
-                onClick={(e) => e.currentTarget.blur()}
-                onPointerDown={handleDpadPointerDown('right')}
-                onPointerUp={stopDpadRepeat}
-                onPointerCancel={stopDpadRepeat}
-                onPointerLeave={stopDpadRepeat}
-                onBlur={stopDpadRepeat}
-              >
-                <ArrowRight size={20} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className={classNames(styles.dpadBtn, styles.dpadDown)}
-                aria-label="向下移动"
-                disabled={game.isComplete}
-                onClick={(e) => e.currentTarget.blur()}
-                onPointerDown={handleDpadPointerDown('down')}
-                onPointerUp={stopDpadRepeat}
-                onPointerCancel={stopDpadRepeat}
-                onPointerLeave={stopDpadRepeat}
-                onBlur={stopDpadRepeat}
-              >
-                <ArrowDown size={20} aria-hidden="true" />
+                <span className={styles.tacticalCap}>
+                  <Undo2 size={17} aria-hidden="true" />
+                </span>
+                <span className={styles.tacticalLabel}>撤销</span>
               </button>
             </div>
 
-            <div className={styles.quickActionGroup}>
+            <div className={styles.dpadChassis}>
+              <div className={styles.dpadGrid}>
+                <button
+                  type="button"
+                  className={classNames(styles.dpadBtn, styles.dpadUp)}
+                  aria-label="向上移动"
+                  disabled={game.isComplete}
+                  onClick={(e) => e.currentTarget.blur()}
+                  onPointerDown={handleDpadPointerDown('up')}
+                  onPointerUp={stopDpadRepeat}
+                  onPointerCancel={stopDpadRepeat}
+                  onPointerLeave={stopDpadRepeat}
+                  onBlur={stopDpadRepeat}
+                >
+                  <ArrowUp size={20} className={styles.dpadArrow} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={classNames(styles.dpadBtn, styles.dpadLeft)}
+                  aria-label="向左移动"
+                  disabled={game.isComplete}
+                  onClick={(e) => e.currentTarget.blur()}
+                  onPointerDown={handleDpadPointerDown('left')}
+                  onPointerUp={stopDpadRepeat}
+                  onPointerCancel={stopDpadRepeat}
+                  onPointerLeave={stopDpadRepeat}
+                  onBlur={stopDpadRepeat}
+                >
+                  <ArrowLeft size={20} className={styles.dpadArrow} aria-hidden="true" />
+                </button>
+                <div
+                  className={classNames(styles.dpadCenter, {
+                    [styles.dpadCenterActive]: game.isPushing,
+                    [styles.dpadCenterAlert]: hasDeadlock,
+                  })}
+                  aria-hidden="true"
+                >
+                  <span className={styles.dpadCoreLed} />
+                </div>
+                <button
+                  type="button"
+                  className={classNames(styles.dpadBtn, styles.dpadRight)}
+                  aria-label="向右移动"
+                  disabled={game.isComplete}
+                  onClick={(e) => e.currentTarget.blur()}
+                  onPointerDown={handleDpadPointerDown('right')}
+                  onPointerUp={stopDpadRepeat}
+                  onPointerCancel={stopDpadRepeat}
+                  onPointerLeave={stopDpadRepeat}
+                  onBlur={stopDpadRepeat}
+                >
+                  <ArrowRight size={20} className={styles.dpadArrow} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={classNames(styles.dpadBtn, styles.dpadDown)}
+                  aria-label="向下移动"
+                  disabled={game.isComplete}
+                  onClick={(e) => e.currentTarget.blur()}
+                  onPointerDown={handleDpadPointerDown('down')}
+                  onPointerUp={stopDpadRepeat}
+                  onPointerCancel={stopDpadRepeat}
+                  onPointerLeave={stopDpadRepeat}
+                  onBlur={stopDpadRepeat}
+                >
+                  <ArrowDown size={20} className={styles.dpadArrow} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className={styles.tacticalResetSlot}>
               <button
                 type="button"
-                className={styles.quickBtn}
-                onClick={handleUndoClick}
-                disabled={!canUndo}
-                title="撤销一步 (Z / Backspace / Ctrl+Z)"
-              >
-                <Undo2 size={15} aria-hidden="true" />
-                <span>撤销</span>
-              </button>
-              <button
-                type="button"
-                className={styles.quickBtn}
+                className={styles.tacticalBtn}
                 onClick={handleResetClick}
+                aria-label="重置本关"
                 title="重置本关 (R)"
               >
-                <RotateCcw size={15} aria-hidden="true" />
-                <span>重置</span>
+                <span className={styles.tacticalCap}>
+                  <RotateCcw size={17} aria-hidden="true" />
+                </span>
+                <span className={styles.tacticalLabel}>重置</span>
               </button>
             </div>
           </div>
         </div>
+
+        {/* Obsidian Frosted-Glass Level Completion / Final 8-Level Summary Overlay */}
+        {game.isComplete && (
+          <div className={styles.completeOverlay} role="dialog" aria-label="关卡结算">
+            <div className={styles.completeCard}>
+              <div className={styles.completeBadge}>
+                {isFinalLevel ? '全关终局达成' : `第 ${currentLevelConfig.id} 关通关`}
+              </div>
+              <h3 className={styles.completeTitle}>
+                {isFinalLevel ? '赛博仓储大师！' : `${currentLevelConfig.name} · 归位锁定`}
+              </h3>
+
+              <div className={styles.starRow} aria-label={`本次获得 ${lastClear?.stars ?? 1} 星`}>
+                {[1, 2, 3].map((slot) => {
+                  const earned = slot <= (lastClear?.stars ?? 1)
+                  return (
+                    <span
+                      key={slot}
+                      className={classNames(styles.starMedallion, {
+                        [styles.starMedallionEarned]: earned,
+                      })}
+                      style={{ '--star-index': slot - 1 } as CSSProperties}
+                    >
+                      <Star
+                        size={22}
+                        className={classNames(styles.starIcon, {
+                          [styles.starEarned]: earned,
+                        })}
+                        fill={earned ? 'currentColor' : 'none'}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  )
+                })}
+              </div>
+
+              <div className={styles.summaryGrid}>
+                <div className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>本次步数</span>
+                  <strong className={styles.summaryValue}>
+                    {game.moves}
+                    <span className={styles.summaryMuted}>
+                      {' '}
+                      / 最优 {currentLevelConfig.optimalMoves}
+                    </span>
+                  </strong>
+                </div>
+                <div className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>推箱次数</span>
+                  <strong className={styles.summaryValue}>{game.pushes}</strong>
+                </div>
+                <div className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>本关得分</span>
+                  <strong className={styles.summaryValue}>
+                    {lastClear?.levelScore ?? 0}
+                    {lastClear?.isNewBestMoves && !lastClear.isFirstClear && (
+                      <span className={styles.newRecordTag}>新佳</span>
+                    )}
+                  </strong>
+                </div>
+                <div className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>累计总分</span>
+                  <strong className={styles.summaryValue}>{totalScore}</strong>
+                </div>
+              </div>
+
+              {isFinalLevel && (
+                <div className={styles.finalSummaryBox}>
+                  <div className={styles.finalSummaryRow}>
+                    <span>全 8 关进度</span>
+                    <strong>
+                      {clearedLevelsCount} / {SOKOBAN_LEVELS.length} 关
+                    </strong>
+                  </div>
+                  <div className={styles.finalSummaryRow}>
+                    <span>全 8 关总星数</span>
+                    <strong>
+                      {totalStars} / {TOTAL_MAX_STARS} ★
+                    </strong>
+                  </div>
+                  <div className={styles.finalSummaryRow}>
+                    <span>大厅总积分</span>
+                    <strong>{totalScore}</strong>
+                  </div>
+                </div>
+              )}
+
+              <div className={styles.completeActions}>
+                <button type="button" className={styles.secondaryBtn} onClick={handleResetClick}>
+                  重玩本关
+                </button>
+                <button type="button" className={styles.primaryBtn} onClick={handleNextLevelClick}>
+                  {isFinalLevel ? '从第 1 关重来' : '下一关 (Enter)'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </GameModal>
   )
