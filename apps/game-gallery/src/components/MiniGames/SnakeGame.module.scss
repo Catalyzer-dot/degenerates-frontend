@@ -10,6 +10,7 @@
   justify-content: center;
   z-index: 1000;
   backdrop-filter: blur(4px);
+  outline: none;
 }
 
 .gameContainer {
@@ -96,6 +97,18 @@
   }
 }
 
+.scoreGroup {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+
+  @media (max-width: 480px) {
+    justify-content: center;
+    gap: 0.75rem;
+  }
+}
+
 .score {
   color: #fff;
   font-size: 1.15rem;
@@ -111,6 +124,23 @@
 
   @media (max-width: 480px) {
     font-size: 1rem;
+    text-align: center;
+  }
+}
+
+.highScore {
+  color: #a3a3a3;
+  font-size: 0.95rem;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  @media (max-width: 768px) {
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 480px) {
+    font-size: 0.85rem;
     text-align: center;
   }
 }
@@ -145,6 +175,7 @@
   border: 2px solid #333;
   border-radius: 8px;
   margin: 0 auto;
+  touch-action: none;
   background-image:
     linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
@@ -183,7 +214,7 @@
   }
 }
 
-.overlay {
+.boardOverlay {
   position: absolute;
   top: 0;
   left: 0;
@@ -218,8 +249,20 @@
   }
 }
 
-.restartBtn {
+.newRecord {
+  color: #fbbf24 !important;
+  font-weight: 600;
+}
+
+.overlayActions {
   margin-top: 1.5rem;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.restartBtn {
   padding: 0.75rem 2rem;
   background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
   border: none;
@@ -238,6 +281,22 @@
 
   &:active {
     transform: translateY(0);
+  }
+}
+
+.secondaryBtn {
+  padding: 0.75rem 1.5rem;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.16);
   }
 }
 
