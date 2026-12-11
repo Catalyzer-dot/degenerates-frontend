@@ -42,6 +42,11 @@ function useGameSearch(games: Game[], searchTerm: string): SearchResult[] {
       { id: 'jump', name: '跳一跳', description: '长按蓄力跳跃，落在中心获得连击加分' },
       { id: 'fruit', name: '接水果', description: '控制篮子接住水果得分，躲避炸弹' },
       { id: 'sokoban', name: '推箱子', description: '经典益智游戏，推动箱子到指定位置' },
+      {
+        id: 'spire',
+        name: '深渊尖塔',
+        description: '高构筑深度肉鸽爬塔卡牌：超频连击、黑曜铁壁、暗网病毒三大流派与遗物构筑',
+      },
     ]
 
     miniGames.forEach((game) => {

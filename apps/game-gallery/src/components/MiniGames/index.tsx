@@ -12,6 +12,7 @@ import { Match3 } from './Match3'
 import { JumpJump } from './JumpJump'
 import { FruitCatcher } from './FruitCatcher'
 import { Sokoban } from './Sokoban'
+import { CyberSpire } from './CyberSpire'
 import { GameCover } from './GameCover'
 import {
   CATEGORY_OPTIONS,
@@ -473,6 +474,7 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
       {activeGame === 'jump' && <JumpJump onClose={handleCloseGame} />}
       {activeGame === 'fruit' && <FruitCatcher onClose={handleCloseGame} />}
       {activeGame === 'sokoban' && <Sokoban onClose={handleCloseGame} />}
+      {activeGame === 'spire' && <CyberSpire onClose={handleCloseGame} />}
     </>
   )
 }

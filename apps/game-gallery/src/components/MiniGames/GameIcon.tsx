@@ -89,6 +89,14 @@ export const GameIcon: React.FC<GameIconProps> = ({ gameId, color }) => {
             <div className={styles.target}></div>
           </div>
         )
+      case 'spire':
+        return (
+          <div className={styles.spireIcon}>
+            <div className={styles.spireCardLeft}></div>
+            <div className={styles.spireCardCenter}></div>
+            <div className={styles.spireCardRight}></div>
+          </div>
+        )
       default:
         return null
     }

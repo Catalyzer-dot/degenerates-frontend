@@ -1446,6 +1446,162 @@ const GodotTowerScene: React.FC<SceneProps> = ({ uid }) => (
   </>
 )
 
+/** 12. 深渊尖塔 — CyberSpire Neon Card Fan & Ascension DAG */
+const SpireScene: React.FC<SceneProps> = ({ uid }) => (
+  <>
+    <defs>
+      <radialGradient id={`${uid}-bg`} cx="56%" cy="42%" r="72%">
+        <stop offset="0%" stopColor="#881337" stopOpacity="0.62" />
+        <stop offset="48%" stopColor="#2e1065" stopOpacity="0.72" />
+        <stop offset="100%" stopColor="#07080e" />
+      </radialGradient>
+      <linearGradient id={`${uid}-spire`} x1="50%" y1="0%" x2="50%" y2="100%">
+        <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.9" />
+        <stop offset="55%" stopColor="#7c3aed" stopOpacity="0.65" />
+        <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
+      </linearGradient>
+      <linearGradient id={`${uid}-card-red`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#3b0d1e" />
+        <stop offset="100%" stopColor="#150b18" />
+      </linearGradient>
+      <linearGradient id={`${uid}-card-blue`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#0f2942" />
+        <stop offset="100%" stopColor="#0a1322" />
+      </linearGradient>
+      <linearGradient id={`${uid}-card-green`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#0d3324" />
+        <stop offset="100%" stopColor="#081513" />
+      </linearGradient>
+    </defs>
+
+    <rect width="320" height="180" fill={`url(#${uid}-bg)`} />
+
+    {/* Background Abyssal Spire silhouette */}
+    <polygon points="160,12 192,168 128,168" fill={`url(#${uid}-spire)`} opacity="0.38" />
+    <polygon
+      points="160,16 178,168 142,168"
+      fill="none"
+      stroke="rgba(251,113,133,0.4)"
+      strokeWidth="1.2"
+    />
+
+    {/* Branching Spire DAG Route on left/top */}
+    <g stroke="rgba(192,132,252,0.52)" strokeWidth="1.6" fill="none">
+      <line x1="42" y1="142" x2="66" y2="104" />
+      <line x1="66" y1="104" x2="54" y2="66" />
+      <line x1="66" y1="104" x2="94" y2="62" stroke="#fb7185" strokeWidth="2.1" />
+      <line
+        x1="94"
+        y1="62"
+        x2="160"
+        y2="28"
+        stroke="#fb7185"
+        strokeWidth="2.1"
+        strokeDasharray="4 3"
+      />
+      <line x1="54" y1="66" x2="160" y2="28" opacity="0.45" />
+    </g>
+    <g>
+      <circle cx="42" cy="142" r="4.5" fill="#1e1b4b" stroke="#c084fc" strokeWidth="1.5" />
+      <circle cx="66" cy="104" r="5" fill="#4c1d95" stroke="#e9d5ff" strokeWidth="1.5" />
+      <circle cx="54" cy="66" r="4.2" fill="#172554" stroke="#38bdf8" strokeWidth="1.4" />
+      <circle cx="94" cy="62" r="5.5" fill="#e11d48" stroke="#fecdd3" strokeWidth="1.6" />
+      <circle cx="160" cy="28" r="8" fill="#881337" stroke="#fb7185" strokeWidth="2" />
+      <circle cx="160" cy="28" r="3" fill="#ffe4e6" />
+    </g>
+
+    {/* Three-Archetype Neon Card Fan (Fortress / Overclock / Virus) */}
+    {/* Left Card: Fortress Cyan */}
+    <g transform="translate(122 86) rotate(-17)">
+      <rect
+        x="-30"
+        y="-42"
+        width="60"
+        height="84"
+        rx="8"
+        fill={`url(#${uid}-card-blue)`}
+        stroke="#38bdf8"
+        strokeWidth="1.7"
+      />
+      <circle cx="-18" cy="-30" r="7" fill="#0ea5e9" stroke="#e0f2fe" strokeWidth="1.1" />
+      <path
+        d="M0 -14 L14 -6 V8 C14 16 7 22 0 26 C-7 22 -14 16 -14 8 V-6 Z"
+        fill="#38bdf8"
+        opacity="0.85"
+      />
+    </g>
+
+    {/* Right Card: Virus Emerald */}
+    <g transform="translate(232 90) rotate(17)">
+      <rect
+        x="-30"
+        y="-42"
+        width="60"
+        height="84"
+        rx="8"
+        fill={`url(#${uid}-card-green)`}
+        stroke="#4ade80"
+        strokeWidth="1.7"
+      />
+      <circle cx="-18" cy="-30" r="7" fill="#16a34a" stroke="#dcfce7" strokeWidth="1.1" />
+      <circle cx="0" cy="4" r="12" fill="none" stroke="#4ade80" strokeWidth="2.2" />
+      <circle cx="0" cy="-3" r="4" fill="#86efac" />
+      <circle cx="-6" cy="8" r="4" fill="#4ade80" />
+      <circle cx="6" cy="8" r="4" fill="#4ade80" />
+    </g>
+
+    {/* Center Hero Card: Overclock Crimson+ */}
+    <g transform="translate(178 96) rotate(-2)">
+      <rect
+        x="-34"
+        y="-48"
+        width="68"
+        height="96"
+        rx="9"
+        fill={`url(#${uid}-card-red)`}
+        stroke="#fb7185"
+        strokeWidth="2.1"
+      />
+      <rect
+        x="-29"
+        y="-43"
+        width="58"
+        height="86"
+        rx="6"
+        fill="none"
+        stroke="rgba(253,164,175,0.28)"
+      />
+      <circle cx="-20" cy="-33" r="8.5" fill="#e11d48" stroke="#ffe4e6" strokeWidth="1.3" />
+      <text
+        x="-20"
+        y="-29.5"
+        textAnchor="middle"
+        fill="#ffffff"
+        fontSize="10"
+        fontWeight="800"
+        fontFamily="monospace"
+      >
+        0
+      </text>
+      {/* Overclock lightning blade emblem */}
+      <path
+        d="M4 -18 L-12 4 H1 L-4 24 L14 -2 H1 Z"
+        fill="#fb7185"
+        stroke="#ffe4e6"
+        strokeWidth="1"
+      />
+      <rect x="-20" y="30" width="40" height="4" rx="2" fill="#fb7185" opacity="0.65" />
+    </g>
+
+    {/* Spark accents */}
+    <g fill="#fde68a" opacity="0.88">
+      <path d="M278 36 L280 42 L286 44 L280 46 L278 52 L276 46 L270 44 L276 42 Z" />
+      <circle cx="116" cy="34" r="2" fill="#f472b6" />
+      <circle cx="290" cy="144" r="2" fill="#38bdf8" />
+    </g>
+  </>
+)
+
 /** Subtle frame decoration linked to IconStyle (cyberpunk / pixel / anime) */
 const StyleFrameOverlay: React.FC<{ iconStyle: IconStyle; accent: string }> = ({
   iconStyle,
@@ -1519,6 +1675,7 @@ const SCENE_MAP: Record<GameCoverId, React.FC<SceneProps>> = {
   jump: JumpScene,
   fruit: FruitScene,
   sokoban: SokobanScene,
+  spire: SpireScene,
 }
 
 export const GameCover: React.FC<GameCoverProps> = ({ gameId, accent = '#8b5cf6', className }) => {
