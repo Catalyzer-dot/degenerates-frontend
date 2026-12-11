@@ -121,6 +121,7 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
           <div className="tool-title-row">
             <h2>{tool.name}</h2>
             <code className="tool-repo-slug">{tool.repoSlug}</code>
+            <span className="tool-version-pill">{tool.latestVersion}</span>
           </div>
           <ul className="tool-env-tags" aria-label="适用环境">
             {tool.environmentTags.map((tag) => (
@@ -134,6 +135,17 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
 
       <p className="tool-summary">{tool.summary}</p>
 
+      {tool.highlights && tool.highlights.length > 0 && (
+        <dl className="tool-highlights" aria-label="核心特性">
+          {tool.highlights.map((item) => (
+            <div key={item.label} className="tool-highlight-row">
+              <dt className="tool-highlight-label">{item.label}</dt>
+              <dd className="tool-highlight-detail">{item.detail}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       <div className="tool-downloads">
         {tool.downloads.map((download) => (
           <a
@@ -141,13 +153,14 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
             href={download.href}
             target="_blank"
             rel="noopener noreferrer"
-            title={download.filename}
+            title={download.size ? `${download.filename} (${download.size})` : download.filename}
             className={`tool-action-btn${
               download.recommended ? ' tool-action-btn-primary' : ' tool-action-btn-secondary'
             }`}
           >
             <DownloadIcon />
             <span>{download.label}</span>
+            {download.size && <span className="tool-download-size">{download.size}</span>}
             {download.recommended && <span className="tool-recommended-badge">推荐</span>}
           </a>
         ))}

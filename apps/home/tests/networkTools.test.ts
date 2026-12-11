@@ -68,9 +68,10 @@ test('every network tool uses permanent latest GitHub release download links and
       tool.repoSlug,
       tool.latestVersion,
       tool.summary,
+      ...(tool.highlights?.flatMap((item) => [item.label, item.detail]) ?? []),
       tool.privateRepoNotice,
       ...tool.environmentTags,
-      ...tool.downloads.flatMap((d) => [d.label, d.filename]),
+      ...tool.downloads.flatMap((d) => [d.label, d.filename, d.size ?? '']),
       ...tool.repoLinks.flatMap((link) => [link.label, link.badge ?? '']),
     ].join(' ')
 
@@ -90,22 +91,37 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
   assert.ok(nrouter, 'expected NRouter entry in networkTools')
   assert.equal(nrouter.name, 'NRouter')
   assert.equal(nrouter.repoSlug, 'merlin-anyconnect-router')
+  assert.equal(NROUTER_LATEST_VERSION, 'v0.1.2-merlin')
   assert.equal(nrouter.latestVersion, NROUTER_LATEST_VERSION)
+
+  const highlightText = [
+    nrouter.summary,
+    ...(nrouter.highlights?.flatMap((item) => [item.label, item.detail]) ?? []),
+  ].join(' ')
+  assert.ok(highlightText.includes('企业优先'))
+  assert.ok(highlightText.includes('VPN订阅优先'))
+  assert.ok(highlightText.includes('仅分流'))
+  assert.ok(highlightText.includes('AnyConnect'))
+  assert.ok(highlightText.includes('Clash YAML'))
+  assert.ok(highlightText.includes('极简黑白'))
+  assert.equal(highlightText.includes('完全跳过 AnyConnect'), false)
 
   const downloadHrefs = new Map(nrouter.downloads.map((d) => [d.filename, d]))
   assert.equal(
     downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.href,
-    'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/nrouter_koolcenter_arm64.tar.gz'
+    'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nrouter_koolcenter_arm64.tar.gz'
   )
+  assert.equal(downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.size, '3.20 MB')
   assert.equal(downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.recommended, true)
   assert.equal(
     downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.href,
-    'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/nrouter-merlin-arm64.tar.gz'
+    'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nrouter-merlin-arm64.tar.gz'
   )
+  assert.equal(downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.size, '3.19 MB')
 
   const repoHrefs = new Set(nrouter.repoLinks.map((link) => link.href))
-  assert.ok(repoHrefs.has('https://github.com/YBoomer/merlin-anyconnect-router'))
-  assert.ok(repoHrefs.has('https://github.com/YBoomer/merlin-anyconnect-router/releases'))
+  assert.ok(repoHrefs.has('https://github.com/echo-valley/merlin-anyconnect-router'))
+  assert.ok(repoHrefs.has('https://github.com/echo-valley/merlin-anyconnect-router/releases'))
 
   const releasesLink = nrouter.repoLinks.find((link) => link.id === 'github-releases')
   assert.ok(releasesLink?.badge?.includes(NROUTER_LATEST_VERSION))
@@ -114,43 +130,43 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
 test('isLatestReleaseDownloadUrl validates GitHub permanent download links strictly', () => {
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
     ),
     true
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/YBoomer/merlin-anyconnect-router/releases/download/v0.1.1-merlin/SHA256SUMS'
+      'https://github.com/echo-valley/merlin-anyconnect-router/releases/download/v0.1.2-merlin/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/extra/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'https://github.com/extra/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/nested/SHA256SUMS'
+      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nested/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/'
+      'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'http://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'http://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
     ),
     false
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://example.com/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+      'https://example.com/echo-valley/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
     ),
     false
   )
