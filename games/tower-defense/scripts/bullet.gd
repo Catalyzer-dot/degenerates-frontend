@@ -3,12 +3,13 @@ extends Area2D
 @export var speed := 450.0
 @export var damage := 25.0
 @export var homing_strength := 8.0
-@export var bullet_color := Color(1, 1, 0, 1)
+@export var bullet_color := Color(0.22, 0.74, 0.97, 1.0)
 @export var slow_factor := 0.0
 @export var slow_duration := 0.0
 @export var splash_radius := 0.0
 @export var max_lifetime := 4.0
 
+var tower_type := "basic"
 var target: Node2D = null
 var initial_direction := Vector2.RIGHT
 var velocity := Vector2.ZERO
@@ -18,12 +19,14 @@ var lifetime_elapsed := 0.0
 const PLAYFIELD_BOUNDS := Rect2(-200.0, -200.0, 1200.0, 1000.0)
 
 @onready var sprite: Polygon2D = $Sprite2D
+@onready var glow_halo: Sprite2D = get_node_or_null("GlowHalo")
+@onready var trail_particles: CPUParticles2D = get_node_or_null("TrailParticles")
+@onready var explosion_particles: CPUParticles2D = get_node_or_null("ExplosionParticles")
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
-	if sprite:
-		sprite.color = bullet_color
+	_apply_projectile_theme()
 
 	var dir := initial_direction
 	if target and is_instance_valid(target) and not target.get("is_dead"):
@@ -36,6 +39,72 @@ func _ready() -> void:
 
 	velocity = dir.normalized() * speed
 	rotation = velocity.angle()
+
+func _apply_projectile_theme() -> void:
+	var primary_col := bullet_color
+	var trail_ramp := Gradient.new()
+	var exp_ramp := Gradient.new()
+
+	match tower_type:
+		"rapid":
+			primary_col = Color(0.984, 0.749, 0.141, 1.0) # #FBBF24 amber-gold
+			trail_ramp.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+			trail_ramp.colors = PackedColorArray([
+				Color(1.0, 0.97, 0.82, 0.95),
+				Color(0.984, 0.749, 0.141, 0.75),
+				Color(0.976, 0.451, 0.086, 0.0)
+			])
+			exp_ramp.offsets = PackedFloat32Array([0.0, 0.35, 0.78, 1.0])
+			exp_ramp.colors = PackedColorArray([
+				Color(1.0, 0.98, 0.88, 1.0),
+				Color(0.984, 0.749, 0.141, 0.92),
+				Color(0.976, 0.451, 0.086, 0.42),
+				Color(0.85, 0.25, 0.05, 0.0)
+			])
+		"slow":
+			primary_col = Color(0.404, 0.910, 0.976, 1.0) # #67E8F9 / #A78BFA cryo-violet
+			trail_ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
+			trail_ramp.colors = PackedColorArray([
+				Color(0.92, 0.99, 1.0, 0.95),
+				Color(0.404, 0.910, 0.976, 0.78),
+				Color(0.655, 0.545, 0.980, 0.45),
+				Color(0.45, 0.35, 0.92, 0.0)
+			])
+			exp_ramp.offsets = PackedFloat32Array([0.0, 0.32, 0.72, 1.0])
+			exp_ramp.colors = PackedColorArray([
+				Color(0.94, 0.99, 1.0, 1.0),
+				Color(0.404, 0.910, 0.976, 0.92),
+				Color(0.655, 0.545, 0.980, 0.52),
+				Color(0.38, 0.28, 0.85, 0.0)
+			])
+		_:
+			primary_col = Color(0.220, 0.741, 0.973, 1.0) # #38BDF8 plasma cyan
+			trail_ramp.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+			trail_ramp.colors = PackedColorArray([
+				Color(0.88, 0.97, 1.0, 0.95),
+				Color(0.220, 0.741, 0.973, 0.75),
+				Color(0.008, 0.518, 0.780, 0.0)
+			])
+			exp_ramp.offsets = PackedFloat32Array([0.0, 0.32, 0.75, 1.0])
+			exp_ramp.colors = PackedColorArray([
+				Color(0.94, 0.99, 1.0, 1.0),
+				Color(0.220, 0.741, 0.973, 0.92),
+				Color(0.02, 0.45, 0.78, 0.45),
+				Color(0.01, 0.3, 0.65, 0.0)
+			])
+
+	if sprite:
+		sprite.color = primary_col
+	if glow_halo:
+		glow_halo.modulate = Color(primary_col.r, primary_col.g, primary_col.b, 0.68)
+	if trail_particles:
+		trail_particles.color_ramp = trail_ramp
+	if explosion_particles:
+		explosion_particles.color_ramp = exp_ramp
+		if splash_radius > 0.0:
+			explosion_particles.amount = 24
+			explosion_particles.initial_velocity_max = 210.0
+			explosion_particles.scale_amount_max = 0.72
 
 func _physics_process(delta: float) -> void:
 	if has_hit:

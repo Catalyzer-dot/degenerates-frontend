@@ -1,9 +1,12 @@
 extends CanvasLayer
 
+@onready var damage_flash_overlay: Panel = get_node_or_null("DamageFlashOverlay")
 @onready var money_label: Label = $TopLeftPanel/VBox/MoneyLabel
 @onready var lives_label: Label = $TopLeftPanel/VBox/LivesLabel
 @onready var score_label: Label = $TopLeftPanel/VBox/ScoreLabel
-@onready var wave_label: Label = $WavePanel/WaveLabel
+@onready var wave_label: Label = $WavePanel/HBox/WaveLabel
+@onready var enemy_count_badge: PanelContainer = $WavePanel/HBox/EnemyCountBadge
+@onready var enemy_count_label: Label = $WavePanel/HBox/EnemyCountBadge/CountLabel
 @onready var speed_button: Button = $TopRightBar/SpeedButton
 @onready var feedback_panel: PanelContainer = $FeedbackPanel
 @onready var feedback_label: Label = $FeedbackPanel/FeedbackLabel
@@ -25,15 +28,47 @@ extends CanvasLayer
 @onready var victory_stats: Label = $VictoryPanel/VBox/StatsLabel
 
 var feedback_timer := 0.0
+var damage_flash_timer := 0.0
+const DAMAGE_FLASH_DURATION := 0.32
+
 var _current_money := 120
 var _selected_upgrade_cost := 0
 var _selected_tower_maxed := false
+
+var _btn_normal_style: StyleBox = null
+var _btn_selected_style: StyleBoxFlat = null
+var _speed_active_style: StyleBoxFlat = null
 
 func _ready() -> void:
 	game_over_panel.visible = false
 	victory_panel.visible = false
 	inspector_panel.visible = false
 	feedback_panel.visible = false
+	if damage_flash_overlay:
+		damage_flash_overlay.visible = false
+		damage_flash_overlay.modulate.a = 0.0
+
+	_btn_normal_style = tower1_button.get_theme_stylebox("normal")
+
+	_btn_selected_style = StyleBoxFlat.new()
+	_btn_selected_style.bg_color = Color(0.08, 0.22, 0.3, 0.96)
+	_btn_selected_style.set_border_width_all(2)
+	_btn_selected_style.border_color = Color(0.22, 0.741, 0.973, 1.0)
+	_btn_selected_style.set_corner_radius_all(8)
+	_btn_selected_style.content_margin_left = 10.0
+	_btn_selected_style.content_margin_top = 8.0
+	_btn_selected_style.content_margin_right = 10.0
+	_btn_selected_style.content_margin_bottom = 8.0
+
+	_speed_active_style = StyleBoxFlat.new()
+	_speed_active_style.bg_color = Color(0.08, 0.24, 0.28, 0.96)
+	_speed_active_style.set_border_width_all(2)
+	_speed_active_style.border_color = Color(0.176, 0.831, 0.749, 1.0)
+	_speed_active_style.set_corner_radius_all(8)
+	_speed_active_style.content_margin_left = 10.0
+	_speed_active_style.content_margin_top = 8.0
+	_speed_active_style.content_margin_right = 10.0
+	_speed_active_style.content_margin_bottom = 8.0
 
 	# 允许禁用状态下点击时弹出友好原因提示（非阻塞 HUD Toast）
 	tower1_button.gui_input.connect(_on_build_btn_gui_input.bind("basic", 50, "基础塔"))
@@ -51,6 +86,21 @@ func _process(delta: float) -> void:
 			feedback_panel.modulate.a = 1.0
 		elif feedback_timer < 0.5:
 			feedback_panel.modulate.a = clampf(feedback_timer / 0.5, 0.0, 1.0)
+
+	if damage_flash_timer > 0.0 and damage_flash_overlay:
+		damage_flash_timer = maxf(0.0, damage_flash_timer - delta)
+		if damage_flash_timer <= 0.0:
+			damage_flash_overlay.visible = false
+			damage_flash_overlay.modulate.a = 0.0
+		else:
+			damage_flash_overlay.modulate.a = clampf(damage_flash_timer / DAMAGE_FLASH_DURATION, 0.0, 1.0)
+
+func trigger_damage_flash() -> void:
+	if not damage_flash_overlay:
+		return
+	damage_flash_timer = DAMAGE_FLASH_DURATION
+	damage_flash_overlay.visible = true
+	damage_flash_overlay.modulate.a = 1.0
 
 func show_feedback(message: String, duration: float = 2.4) -> void:
 	feedback_label.text = message
@@ -70,27 +120,35 @@ func update_score(score: int) -> void:
 
 func update_speed(is_fast: bool) -> void:
 	speed_button.text = "2x [F]" if is_fast else "1x [F]"
+	if _speed_active_style and _btn_normal_style:
+		speed_button.add_theme_stylebox_override("normal", _speed_active_style if is_fast else _btn_normal_style)
 
 func update_wave_state(current_wave: int, max_waves: int, state: int, remaining_enemies: int) -> void:
 	var main = get_parent()
 	if state == main.WaveState.IDLE:
 		wave_label.text = "波次 0/%d · 准备就绪" % max_waves
+		enemy_count_badge.visible = false
 		start_button.disabled = false
 		start_button.text = "▶ 开始第 1 波"
 	elif state == main.WaveState.SPAWNING or state == main.WaveState.ACTIVE:
-		wave_label.text = "第 %d/%d 波 · 剩余 %d 敌" % [current_wave, max_waves, remaining_enemies]
+		wave_label.text = "第 %d/%d 波 · 作战中" % [current_wave, max_waves]
+		enemy_count_label.text = "剩余 %d 敌" % remaining_enemies
+		enemy_count_badge.visible = true
 		start_button.disabled = true
 		start_button.text = "第 %d/%d 波 · 剩余 %d 敌" % [current_wave, max_waves, remaining_enemies]
 	elif state == main.WaveState.CLEARED:
 		wave_label.text = "第 %d/%d 波已清场" % [current_wave, max_waves]
+		enemy_count_badge.visible = false
 		start_button.disabled = false
 		start_button.text = "▶ 开始第 %d 波" % mini(current_wave + 1, max_waves)
 	elif state == main.WaveState.VICTORY:
 		wave_label.text = "全 %d 波通关！" % max_waves
+		enemy_count_badge.visible = false
 		start_button.disabled = true
-		start_button.text = "✓ 已通关"
+		start_button.text = "★ 已通关"
 	elif state == main.WaveState.GAME_OVER:
 		wave_label.text = "第 %d/%d 波 · 防线失守" % [maxi(1, current_wave), max_waves]
+		enemy_count_badge.visible = false
 		start_button.disabled = true
 		start_button.text = "游戏结束"
 
@@ -104,6 +162,10 @@ func set_selected_build_type(selected_type: String) -> void:
 	tower1_button.text = ("● [A] 基础塔 $50" if selected_type == "basic" else "[A] 基础塔 $50")
 	tower2_button.text = ("● [S] 快速塔 $85" if selected_type == "rapid" else "[S] 快速塔 $85")
 	tower3_button.text = ("● [D] 减速塔 $75" if selected_type == "slow" else "[D] 减速塔 $75")
+	if _btn_selected_style and _btn_normal_style:
+		tower1_button.add_theme_stylebox_override("normal", _btn_selected_style if selected_type == "basic" else _btn_normal_style)
+		tower2_button.add_theme_stylebox_override("normal", _btn_selected_style if selected_type == "rapid" else _btn_normal_style)
+		tower3_button.add_theme_stylebox_override("normal", _btn_selected_style if selected_type == "slow" else _btn_normal_style)
 
 func show_tower_inspector(tower: Node2D, next_cfg: Dictionary, money: int) -> void:
 	inspector_panel.visible = true
