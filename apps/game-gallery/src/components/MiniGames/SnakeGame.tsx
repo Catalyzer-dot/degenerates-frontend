@@ -35,6 +35,14 @@ interface SnakeViewState {
   isNewRecord: boolean
   eatenCount: number
   facingDirection: Direction
+  tickIntervalMs: number
+}
+
+interface EatBurstEffect {
+  id: number
+  x: number
+  y: number
+  delta: number
 }
 
 interface TouchGestureState {
@@ -47,8 +55,8 @@ interface TouchGestureState {
 
 const GRID_SIZE = 20
 const TOTAL_CELLS = GRID_SIZE * GRID_SIZE
-const CELL_SIZE = 20
 const SCORE_PER_FOOD = 10
+const EAT_BURST_DURATION_MS = 680
 
 const INITIAL_DIRECTION: Direction = 'RIGHT'
 const INITIAL_IDLE_FOOD: Position = { x: 15, y: 15 }
@@ -187,6 +195,7 @@ function createIdleEngineState(highScore: number): SnakeEngineState {
 }
 
 function createViewSnapshot(engine: SnakeEngineState): SnakeViewState {
+  const isTouch = engine.isTouchMode || engine.isCoarsePointer
   return {
     snake: engine.snake,
     food: engine.food,
@@ -196,6 +205,7 @@ function createViewSnapshot(engine: SnakeEngineState): SnakeViewState {
     isNewRecord: engine.isNewRecord,
     eatenCount: engine.eatenCount,
     facingDirection: engine.lastMovedDir,
+    tickIntervalMs: getTickIntervalMs(engine.eatenCount, isTouch),
   }
 }
 
@@ -209,8 +219,153 @@ function createInitialViewState(): SnakeViewState {
     isNewRecord: false,
     eatenCount: 0,
     facingDirection: INITIAL_DIRECTION,
+    tickIntervalMs: getTickIntervalMs(0, isCoarsePointer()),
   }
 }
+
+function getCellPositionStyle(x: number, y: number): React.CSSProperties {
+  return {
+    '--x': x,
+    '--y': y,
+  } as React.CSSProperties
+}
+
+function getSegmentVisualStyle(
+  index: number,
+  total: number,
+  x: number,
+  y: number
+): React.CSSProperties {
+  const progress = total <= 1 ? 0 : index / (total - 1)
+
+  // 头部亮翡翠 #34d399 -> 中段翠绿 #22c55e -> 尾端深青绿 #15803d
+  let r: number
+  let g: number
+  let b: number
+  if (progress <= 0.5) {
+    const t = progress * 2
+    r = Math.round(52 + (34 - 52) * t)
+    g = Math.round(211 + (197 - 211) * t)
+    b = Math.round(153 + (94 - 153) * t)
+  } else {
+    const t = (progress - 0.5) * 2
+    r = Math.round(34 + (21 - 34) * t)
+    g = Math.round(197 + (128 - 197) * t)
+    b = Math.round(94 + (61 - 94) * t)
+  }
+
+  // 尾部最后 2~3 节自然圆润收细
+  let scale = 0.92
+  if (index === 0) {
+    scale = 1
+  } else {
+    const distFromTail = total - 1 - index
+    if (distFromTail === 0) {
+      scale = 0.64
+    } else if (distFromTail === 1) {
+      scale = 0.78
+    } else if (distFromTail === 2) {
+      scale = 0.86
+    }
+  }
+
+  const glowAlpha = (0.4 - progress * 0.25).toFixed(2)
+  return {
+    '--x': x,
+    '--y': y,
+    '--seg-scale': scale,
+    '--seg-color': `rgb(${r}, ${g}, ${b})`,
+    '--seg-glow': `rgba(${r}, ${g}, ${b}, ${glowAlpha})`,
+  } as React.CSSProperties
+}
+
+const CloseIcon: React.FC = () => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+  </svg>
+)
+
+const DirectionHintIcon: React.FC = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M8 2.25L10.25 4.75H5.75L8 2.25ZM8 13.75L5.75 11.25H10.25L8 13.75ZM2.25 8L4.75 5.75V10.25L2.25 8ZM13.75 8L11.25 10.25V5.75L13.75 8Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
+const PauseHintIcon: React.FC = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect x="4" y="3" width="2.75" height="10" rx="1" fill="currentColor" />
+    <rect x="9.25" y="3" width="2.75" height="10" rx="1" fill="currentColor" />
+  </svg>
+)
+
+const SwipeHintIcon: React.FC = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M3 8H13M13 8L10 5M13 8L10 11M3 8L6 5M3 8L6 11"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+const TrophyBadgeIcon: React.FC = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M5 2.5H11V6.5C11 8.15685 9.65685 9.5 8 9.5C6.34315 9.5 5 8.15685 5 6.5V2.5Z"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M5 3.75H3V5.25C3 6.2165 3.7835 7 4.75 7H5M11 3.75H13V5.25C13 6.2165 12.2165 7 11.25 7H11"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M8 9.5V12.5M5.5 13H10.5"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
+const SnakeEmblemIcon: React.FC = () => (
+  <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <path
+      d="M8 26H19C22.3137 26 25 23.3137 25 20C25 16.6863 22.3137 14 19 14H15C11.6863 14 9 11.3137 9 8C9 7.44772 9.44772 7 10 7H22"
+      stroke="url(#snakeEmblemGrad)"
+      strokeWidth="4.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="22.5" cy="7" r="3.4" fill="#34d399" />
+    <circle cx="23.4" cy="6.1" r="1" fill="#090d16" />
+    <circle cx="29.5" cy="7" r="2.7" fill="#f43f5e" />
+    <circle cx="28.6" cy="6.1" r="0.75" fill="#ffe4e6" />
+    <defs>
+      <linearGradient
+        id="snakeEmblemGrad"
+        x1="8"
+        y1="26"
+        x2="25"
+        y2="7"
+        gradientUnits="userSpaceOnUse"
+      >
+        <stop stopColor="#15803d" />
+        <stop offset="0.5" stopColor="#22c55e" />
+        <stop offset="1" stopColor="#34d399" />
+      </linearGradient>
+    </defs>
+  </svg>
+)
 
 function enqueueDirection(engine: SnakeEngineState, nextDir: Direction): void {
   if (engine.status !== 'playing') return
@@ -327,11 +482,25 @@ function mapKeyToDirection(key: string): Direction | null {
 
 export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [view, setView] = useState<SnakeViewState>(() => createInitialViewState())
+  const [roundId, setRoundId] = useState(0)
+  const [eatBursts, setEatBursts] = useState<EatBurstEffect[]>([])
   const engineRef = useRef<SnakeEngineState | null>(null)
   const touchGestureRef = useRef<TouchGestureState | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const prevEatenCountRef = useRef(0)
+  const prevScoreRef = useRef(0)
+  const nextBurstIdRef = useRef(1)
+  const burstTimersRef = useRef<Set<number>>(new Set())
+
+  const clearEatBursts = useCallback(() => {
+    burstTimersRef.current.forEach((timerId) => {
+      window.clearTimeout(timerId)
+    })
+    burstTimersRef.current.clear()
+    setEatBursts([])
+  }, [])
 
   const getEngine = useCallback((): SnakeEngineState => {
     if (!engineRef.current) {
@@ -341,6 +510,22 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, [])
 
   const syncView = useCallback((engine: SnakeEngineState) => {
+    if (engine.eatenCount > prevEatenCountRef.current) {
+      const head = engine.snake[0]
+      const delta = Math.max(SCORE_PER_FOOD, engine.score - prevScoreRef.current)
+      if (head) {
+        const burstId = nextBurstIdRef.current
+        nextBurstIdRef.current += 1
+        setEatBursts((prev) => [...prev.slice(-4), { id: burstId, x: head.x, y: head.y, delta }])
+        const timerId = window.setTimeout(() => {
+          burstTimersRef.current.delete(timerId)
+          setEatBursts((prev) => prev.filter((item) => item.id !== burstId))
+        }, EAT_BURST_DURATION_MS)
+        burstTimersRef.current.add(timerId)
+      }
+    }
+    prevEatenCountRef.current = engine.eatenCount
+    prevScoreRef.current = engine.score
     setView(createViewSnapshot(engine))
   }, [])
 
@@ -359,9 +544,13 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     engine.accumulatorMs = 0
     engine.lastFrameTimeMs = null
     touchGestureRef.current = null
+    prevEatenCountRef.current = 0
+    prevScoreRef.current = 0
+    clearEatBursts()
+    setRoundId((prev) => prev + 1)
     syncView(engine)
     dialogRef.current?.focus()
-  }, [getEngine, syncView])
+  }, [clearEatBursts, getEngine, syncView])
 
   const pauseGame = useCallback(() => {
     const engine = getEngine()
@@ -386,14 +575,19 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     dialogRef.current?.focus()
   }, [getEngine, syncView])
 
-  // 弹窗挂载时锁定背景滚动并聚焦对话框，卸载时精确恢复
+  // 弹窗挂载时锁定背景滚动并聚焦对话框，卸载时精确恢复并清理飘字计时器
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     dialogRef.current?.focus()
+    const timers = burstTimersRef.current
 
     return () => {
       document.body.style.overflow = previousOverflow
+      timers.forEach((timerId) => {
+        window.clearTimeout(timerId)
+      })
+      timers.clear()
     }
   }, [])
 
@@ -713,6 +907,18 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     }
   }, [getEngine, startGame])
 
+  const headSegment = view.snake[0]
+  const isNearFood =
+    view.status === 'playing' &&
+    view.food !== null &&
+    headSegment !== undefined &&
+    Math.abs(headSegment.x - view.food.x) + Math.abs(headSegment.y - view.food.y) <= 3
+
+  const stepTransitionMs = Math.max(40, Math.round(view.tickIntervalMs * 0.84))
+  const gridStyle = {
+    '--step-ms': `${stepTransitionMs}ms`,
+  } as React.CSSProperties
+
   return (
     <div
       ref={dialogRef}
@@ -724,7 +930,11 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     >
       <div className={styles.gameContainer} data-status={view.status}>
         <div className={styles.header}>
-          <h2>贪吃蛇</h2>
+          <div className={styles.titleGroup}>
+            <span className={styles.accentDot} aria-hidden="true" />
+            <h2>贪吃蛇</h2>
+            <span className={styles.boardBadge}>20×20</span>
+          </div>
           <button
             ref={closeBtnRef}
             type="button"
@@ -732,137 +942,221 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             className={styles.closeBtn}
             aria-label="关闭游戏"
           >
-            ✕
+            <CloseIcon />
           </button>
         </div>
 
         <div className={styles.scoreBoard}>
           <div className={styles.scoreGroup}>
-            <div className={styles.score}>得分: {view.score}</div>
-            <div className={styles.highScore}>最高分: {view.highScore}</div>
+            <div className={styles.score}>
+              <span className={styles.scoreLabel}>得分</span>
+              <span
+                key={view.score}
+                className={styles.scoreValue}
+                data-scored={view.score > 0 ? 'true' : undefined}
+              >
+                {view.score}
+              </span>
+            </div>
+            <div className={styles.highScore}>
+              <span className={styles.scoreLabel}>最高分</span>
+              <span className={styles.highScoreValue}>{view.highScore}</span>
+            </div>
           </div>
-          {(view.status === 'playing' || view.status === 'paused') && (
-            <button
-              type="button"
-              onClick={view.status === 'paused' ? resumeGame : pauseGame}
-              className={styles.pauseBtn}
-            >
-              {view.status === 'paused' ? '继续' : '暂停'}
-            </button>
-          )}
+          <div className={styles.scoreActionSlot}>
+            {(view.status === 'playing' || view.status === 'paused') && (
+              <button
+                type="button"
+                onClick={view.status === 'paused' ? resumeGame : pauseGame}
+                className={styles.pauseBtn}
+              >
+                {view.status === 'paused' ? '继续' : '暂停'}
+              </button>
+            )}
+          </div>
         </div>
 
-        <div
-          ref={gridRef}
-          className={styles.grid}
-          data-status={view.status}
-          style={{
-            width: GRID_SIZE * CELL_SIZE,
-            height: GRID_SIZE * CELL_SIZE,
-          }}
-        >
-          {/* 蛇身 */}
-          {view.snake.map((segment, index) => {
-            const isHead = index === 0
-            return (
+        <div className={styles.boardFrame} data-status={view.status}>
+          <div ref={gridRef} className={styles.grid} data-status={view.status} style={gridStyle}>
+            {/* 蛇身 */}
+            {view.snake.map((segment, index) => {
+              const isHead = index === 0
+              return (
+                <div
+                  key={`${roundId}-${index}`}
+                  className={`${styles.snakeSegment} ${isHead ? styles.head : ''}`}
+                  data-head={isHead ? 'true' : undefined}
+                  data-facing={isHead ? view.facingDirection.toLowerCase() : undefined}
+                  data-near-food={isHead && isNearFood ? 'true' : undefined}
+                  style={getSegmentVisualStyle(index, view.snake.length, segment.x, segment.y)}
+                >
+                  <span className={styles.snakeBodyPart} aria-hidden="true" />
+                  {isHead && (
+                    <>
+                      <span className={styles.snakeEyes} aria-hidden="true">
+                        <span className={styles.snakeEye} />
+                        <span className={styles.snakeEye} />
+                      </span>
+                      <span className={styles.snakeTongue} aria-hidden="true" />
+                    </>
+                  )}
+                </div>
+              )
+            })}
+
+            {/* 食物 */}
+            {view.food && (
               <div
-                key={index}
-                className={`${styles.snakeSegment} ${isHead ? styles.head : ''}`}
-                data-head={isHead ? 'true' : undefined}
-                data-facing={isHead ? view.facingDirection.toLowerCase() : undefined}
-                style={{
-                  left: segment.x * CELL_SIZE,
-                  top: segment.y * CELL_SIZE,
-                  width: CELL_SIZE,
-                  height: CELL_SIZE,
-                }}
-              />
-            )
-          })}
+                key={`${roundId}-${view.food.x}-${view.food.y}`}
+                className={styles.food}
+                style={getCellPositionStyle(view.food.x, view.food.y)}
+              >
+                <span className={styles.foodCore} aria-hidden="true" />
+              </div>
+            )}
 
-          {/* 食物 */}
-          {view.food && (
-            <div
-              className={styles.food}
-              style={{
-                left: view.food.x * CELL_SIZE,
-                top: view.food.y * CELL_SIZE,
-                width: CELL_SIZE,
-                height: CELL_SIZE,
-              }}
-            />
-          )}
+            {/* 进食正反馈飘字与微粒扩散层（纯视觉装饰） */}
+            {eatBursts.map((burst) => (
+              <div
+                key={burst.id}
+                className={styles.eatBurst}
+                style={getCellPositionStyle(burst.x, burst.y)}
+                aria-hidden="true"
+              >
+                <span className={styles.burstRing} />
+                <span className={styles.burstSparks} />
+                <span className={styles.scorePopup}>+{burst.delta}</span>
+              </div>
+            ))}
 
-          {/* 游戏状态覆盖层 */}
-          {view.status === 'idle' && (
-            <div className={styles.boardOverlay}>
-              <div className={styles.message}>
-                <h3>贪吃蛇</h3>
-                <p>使用方向键 / WASD 或滑动屏幕控制移动</p>
-                <p>按空格键、回车或点击下方按钮开始游戏</p>
-                <div className={styles.overlayActions}>
-                  <button type="button" onClick={startGame} className={styles.restartBtn}>
-                    开始游戏
-                  </button>
+            {/* 游戏状态覆盖层 */}
+            {view.status === 'idle' && (
+              <div className={styles.boardOverlay} data-status="idle">
+                <div className={styles.message}>
+                  <div className={styles.emblemWrap}>
+                    <SnakeEmblemIcon />
+                  </div>
+                  <h3>准备出发</h3>
+                  <p>使用方向键 / WASD 或滑动屏幕控制方向</p>
+                  <p className={styles.subHint}>按空格键、回车或点击按钮立即开始</p>
+                  <div className={styles.overlayActions}>
+                    <button type="button" onClick={startGame} className={styles.restartBtn}>
+                      开始游戏
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {view.status === 'paused' && (
-            <div className={styles.boardOverlay}>
-              <div className={styles.message}>
-                <h3>游戏暂停</h3>
-                <p>按空格键或 P 键继续</p>
-                <div className={styles.overlayActions}>
-                  <button type="button" onClick={resumeGame} className={styles.restartBtn}>
-                    继续游戏
-                  </button>
-                  <button type="button" onClick={startGame} className={styles.secondaryBtn}>
-                    重新开始
-                  </button>
+            {view.status === 'paused' && (
+              <div className={styles.boardOverlay} data-status="paused">
+                <div className={styles.message}>
+                  <h3>游戏暂停</h3>
+                  <p>按空格键或 P 键继续当前对局</p>
+                  <div className={styles.overlayActions}>
+                    <button type="button" onClick={resumeGame} className={styles.restartBtn}>
+                      继续游戏
+                    </button>
+                    <button type="button" onClick={startGame} className={styles.secondaryBtn}>
+                      重新开始
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {view.status === 'won' && (
-            <div className={styles.boardOverlay}>
-              <div className={styles.message}>
-                <h3>恭喜通关！</h3>
-                <p>最终得分: {view.score}</p>
-                <p>最高分: {view.highScore}</p>
-                {view.isNewRecord && <p className={styles.newRecord}>创造新纪录！</p>}
-                <div className={styles.overlayActions}>
-                  <button type="button" onClick={startGame} className={styles.restartBtn}>
-                    再来一局
-                  </button>
+            {view.status === 'won' && (
+              <div className={styles.boardOverlay} data-status="won">
+                <div className={styles.message}>
+                  <h3>恭喜通关！</h3>
+                  <div className={styles.resultStats}>
+                    <p>
+                      最终得分: <strong>{view.score}</strong>
+                    </p>
+                    <p>
+                      最高分: <strong>{view.highScore}</strong>
+                    </p>
+                  </div>
+                  {view.isNewRecord && (
+                    <p className={styles.newRecord}>
+                      <TrophyBadgeIcon />
+                      <span>创造新纪录！</span>
+                    </p>
+                  )}
+                  <div className={styles.overlayActions}>
+                    <button type="button" onClick={startGame} className={styles.restartBtn}>
+                      再来一局
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {view.status === 'gameover' && (
-            <div className={styles.boardOverlay}>
-              <div className={styles.message}>
-                <h3>游戏结束</h3>
-                <p>最终得分: {view.score}</p>
-                <p>最高分: {view.highScore}</p>
-                {view.isNewRecord && <p className={styles.newRecord}>创造新纪录！</p>}
-                <div className={styles.overlayActions}>
-                  <button type="button" onClick={startGame} className={styles.restartBtn}>
-                    重新开始
-                  </button>
+            {view.status === 'gameover' && (
+              <div className={styles.boardOverlay} data-status="gameover">
+                <div className={styles.message}>
+                  <h3>游戏结束</h3>
+                  <div className={styles.resultStats}>
+                    <p>
+                      最终得分: <strong>{view.score}</strong>
+                    </p>
+                    <p>
+                      最高分: <strong>{view.highScore}</strong>
+                    </p>
+                  </div>
+                  {view.isNewRecord && (
+                    <p className={styles.newRecord}>
+                      <TrophyBadgeIcon />
+                      <span>创造新纪录！</span>
+                    </p>
+                  )}
+                  <div className={styles.overlayActions}>
+                    <button type="button" onClick={startGame} className={styles.restartBtn}>
+                      重新开始
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className={styles.controls}>
           <div className={styles.instructions}>
-            <p>🎮 方向键 / WASD / 滑动: 控制方向</p>
-            <p>⏸️ 空格 / P: 暂停/继续 · Esc: 暂停/退出</p>
+            <div className={styles.hintCapsule}>
+              <span className={styles.hintIcon}>
+                <DirectionHintIcon />
+              </span>
+              <span className={styles.keyCaps}>
+                <kbd className={styles.kbd}>↑</kbd>
+                <kbd className={styles.kbd}>↓</kbd>
+                <kbd className={styles.kbd}>←</kbd>
+                <kbd className={styles.kbd}>→</kbd>
+              </span>
+              <span className={styles.hintDivider}>/</span>
+              <kbd className={styles.kbd}>WASD</kbd>
+              <span className={styles.hintText}>移动</span>
+            </div>
+
+            <div className={styles.hintCapsule}>
+              <span className={styles.hintIcon}>
+                <PauseHintIcon />
+              </span>
+              <kbd className={styles.kbd}>Space</kbd>
+              <span className={styles.hintDivider}>/</span>
+              <kbd className={styles.kbd}>P</kbd>
+              <span className={styles.hintText}>暂停</span>
+              <span className={styles.hintDot} aria-hidden="true" />
+              <kbd className={styles.kbd}>Esc</kbd>
+              <span className={styles.hintText}>退出</span>
+            </div>
+
+            <div className={`${styles.hintCapsule} ${styles.touchHint}`}>
+              <span className={styles.hintIcon}>
+                <SwipeHintIcon />
+              </span>
+              <span className={styles.hintText}>滑动棋盘控向 · 轻触开始</span>
+            </div>
           </div>
         </div>
       </div>

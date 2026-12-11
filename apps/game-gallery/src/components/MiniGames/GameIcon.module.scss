@@ -9,43 +9,112 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
-// 贪吃蛇图标
+// 贪吃蛇图标 — S 形蜿蜒翡翠蛇身 + 发光能量红果剪影
 .snakeIcon {
   position: relative;
-  width: 65%;
-  height: 65%;
+  width: 82%;
+  height: 82%;
+  border-radius: 11px;
+  background: radial-gradient(circle at 30% 25%, #12211d 0%, #090e14 100%);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 10px rgba(0, 0, 0, 0.32);
+  overflow: hidden;
+
+  // 下半段 S 形深翡翠蛇尾弯弧
+  &::before {
+    content: '';
+    position: absolute;
+    left: 22%;
+    top: calc(55% - 5px);
+    width: 44%;
+    height: 36%;
+    border: 5px solid #16a34a;
+    border-left: none;
+    border-radius: 0 999px 999px 0;
+    filter: drop-shadow(0 0 4px rgba(22, 163, 74, 0.45));
+    z-index: 1;
+  }
+
+  // 蛇头前方发光红果（带镜面高光）
+  &::after {
+    content: '';
+    position: absolute;
+    right: 11%;
+    top: 15%;
+    width: 17%;
+    height: 17%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #fecdd3 0%, #fb7185 35%, #e11d48 100%);
+    box-shadow:
+      0 0 8px rgba(244, 63, 94, 0.92),
+      0 0 14px rgba(239, 68, 68, 0.5);
+    z-index: 3;
+  }
 }
 
 .snakeBody {
+  // 上半段 S 形亮翡翠蛇身弯弧
   position: absolute;
-  width: 100%;
-  height: 22%;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 30px;
-  left: 0;
-  bottom: 35%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  left: 15%;
+  top: 18%;
+  width: 43%;
+  height: 37%;
+  border: 5px solid #34d399;
+  border-right: none;
+  border-radius: 999px 0 0 999px;
+  filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.55));
+  z-index: 2;
+
+  // 蛇尾收细圆端
+  &::after {
+    content: '';
+    position: absolute;
+    left: 8%;
+    top: calc(100% + 9px);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #15803d;
+  }
 }
 
 .snakeHead {
   position: absolute;
-  width: 32%;
-  height: 32%;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 50%;
-  right: 0;
-  bottom: 30%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  left: 49%;
+  top: 13%;
+  width: 24%;
+  height: 21%;
+  background: linear-gradient(135deg, #6ee7b7 0%, #34d399 55%, #10b981 100%);
+  border-radius: 36% 58% 58% 36%;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 8px rgba(52, 211, 153, 0.65);
+  z-index: 4;
 
+  // 精巧红信子
+  &::before {
+    content: '';
+    position: absolute;
+    right: -28%;
+    top: 42%;
+    width: 32%;
+    height: 18%;
+    background: #fb7185;
+    border-radius: 999px;
+  }
+
+  // 灵动白眼+黑瞳
   &::after {
     content: '';
     position: absolute;
-    width: 18%;
-    height: 18%;
-    background: rgba(0, 0, 0, 0.75);
+    width: 30%;
+    height: 32%;
+    background: radial-gradient(circle at 65% 50%, #090d16 42%, #f8fafc 48%);
     border-radius: 50%;
-    right: 28%;
-    top: 32%;
+    right: 22%;
+    top: 22%;
   }
 }
 
