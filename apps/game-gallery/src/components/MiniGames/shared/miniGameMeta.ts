@@ -54,7 +54,12 @@ export const MINI_GAMES: readonly MiniGameMeta[] = [
     accentSecondary: '#4ade80',
     accentRgb: '34, 197, 94',
     gradient: 'linear-gradient(135deg, #4ade80 0%, #22c55e 100%)',
-    scoreKeys: ['minigame_highscore_snake', 'snake_highscore', 'snake-best-score'],
+    scoreKeys: [
+      'degenerates:snake:highScore',
+      'minigame_highscore_snake',
+      'snake_highscore',
+      'snake-best-score',
+    ],
   },
   {
     id: '2048',
@@ -67,6 +72,7 @@ export const MINI_GAMES: readonly MiniGameMeta[] = [
     accentRgb: '245, 158, 11',
     gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
     scoreKeys: [
+      'game2048:bestScore:v1',
       'minigame_highscore_2048',
       'game2048_highscore',
       '2048_highscore',
