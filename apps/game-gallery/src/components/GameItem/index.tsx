@@ -342,16 +342,16 @@ export const GameItem: React.FC<GameItemProps> = ({
           [styles.loading]: isDeleting,
           [styles.confirming]: isDeleteConfirming,
         })}
-        title={isDeleteConfirming ? `再次点击删除 "${game.name}"` : '删除游戏'}
+        title={isDeleteConfirming ? `再次点击移除 "${game.name}"` : '移除游戏'}
         disabled={isDeleting}
-        aria-label={isDeleteConfirming ? `确认删除 ${game.name}` : `删除 ${game.name}`}
+        aria-label={isDeleteConfirming ? `确认移除 ${game.name}` : `移除 ${game.name}`}
       >
         {isDeleting ? (
           <Loader2 size={16} className={styles.spinner} />
         ) : isDeleteConfirming ? (
           <>
             <AlertTriangle size={16} />
-            <span>确认删除</span>
+            <span>确认移除</span>
           </>
         ) : (
           <Trash2 size={16} />

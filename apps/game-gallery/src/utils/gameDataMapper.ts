@@ -1,6 +1,99 @@
-import type { BackendGame, UserGame, UserGameWithDetails, Game, GameStatus, Genre } from '../types'
+import type {
+  BackendGame,
+  CreateGameRequest,
+  UserGame,
+  UserGameWithDetails,
+  UpdateUserGameResult,
+  Game,
+  GameStatus,
+  Genre,
+} from '../types'
 
 // ==================== Helper Functions ====================
+
+/**
+ * 兼容后端返回 release_date_text / release_date 双字段
+ */
+function resolveReleaseDate(source: {
+  release_date?: string | null
+  release_date_text?: string | null
+}): string | undefined {
+  return source.release_date_text || source.release_date || undefined
+}
+
+/**
+ * 规范化发往后端的游戏创建/更新 payload 中的发售日字段：
+ * 统一收口为后端原生字段 `release_date_text` 且不再附带 `release_date`，
+ * 避免与后端 `#[serde(alias = "release_date")]` 触发 serde_json duplicate field (422)。
+ */
+function withAlignedReleaseDate<T extends { release_date?: string; release_date_text?: string }>(
+  payload: T
+): Omit<T, 'release_date'> & { release_date_text?: string } {
+  const releaseDate = resolveReleaseDate(payload)
+  const { release_date: _legacyReleaseDate, ...rest } = payload
+  if (!releaseDate) {
+    return rest
+  }
+
+  return {
+    ...rest,
+    release_date_text: releaseDate,
+  }
+}
+
+const VALID_GAME_STATUSES = new Set<string>(['playing', 'queueing', 'completion'])
+
+function isUserGamePayload(value: unknown): value is UserGame {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.id === 'string' &&
+    typeof candidate.game_id === 'string' &&
+    typeof candidate.status === 'string' &&
+    VALID_GAME_STATUSES.has(candidate.status)
+  )
+}
+
+function isMessagePayload(value: unknown): value is { message: string } {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  const candidate = value as Record<string, unknown>
+  return typeof candidate.message === 'string'
+}
+
+/**
+ * 解析 PATCH /api/users/me/games/:game_id/status 返回结果：
+ * - 兼容后端返回 `{ data: { message } }` 或 `{ message }`
+ * - 兼容后端返回 `{ data: UserGame }` 或 `UserGame`
+ * - 避免将 `{ message }` 误当成 UserGame 实体覆盖本地字段
+ */
+function parseUpdateUserGameResponse(payload: unknown): UpdateUserGameResult | null {
+  if (!payload || typeof payload !== 'object') {
+    return null
+  }
+
+  const record = payload as Record<string, unknown>
+  const inner = 'data' in record ? record.data : payload
+
+  if (isUserGamePayload(inner)) {
+    return {
+      userGame: inner,
+      message: isMessagePayload(inner) ? inner.message : undefined,
+    }
+  }
+
+  if (isMessagePayload(inner)) {
+    return {
+      userGame: null,
+      message: inner.message,
+    }
+  }
+
+  return null
+}
 
 /**
  * 合并后端游戏数据和用户游戏数据为前端 Game 类型
@@ -32,7 +125,7 @@ function mergeGameData(
         totalReviews: backendGame.total_reviews ?? undefined,
         chinesePositivePercentage: undefined,
         chineseTotalReviews: undefined,
-        releaseDate: backendGame.release_date ?? backendGame.release_date_text,
+        releaseDate: resolveReleaseDate(backendGame),
         lastUpdatePublishedAt: backendGame.last_update_published_at,
         comingSoon: backendGame.categories?.includes('Coming Soon'),
         isEarlyAccess:
@@ -74,7 +167,7 @@ function mergeGameData(
       totalReviews: backendGame.total_reviews ?? undefined,
       chinesePositivePercentage: undefined,
       chineseTotalReviews: undefined,
-      releaseDate: backendGame.release_date ?? backendGame.release_date_text,
+      releaseDate: resolveReleaseDate(backendGame),
       lastUpdatePublishedAt: backendGame.last_update_published_at,
       comingSoon: backendGame.categories?.includes('Coming Soon'),
       isEarlyAccess:
@@ -123,22 +216,8 @@ function toCreateGameRequest(game: {
   releaseDate?: string
   comingSoon?: boolean
   isEarlyAccess?: boolean
-}): {
-  app_id: number
-  name: string
-  type: string
-  steam_url?: string
-  capsule_image?: string
-  status?: GameStatus
-  positive_percentage?: number
-  total_reviews?: number
-  chinese_positive_percentage?: number
-  chinese_total_reviews?: number
-  release_date?: string
-  coming_soon?: boolean
-  is_early_access?: boolean
-} {
-  return {
+}): CreateGameRequest {
+  return withAlignedReleaseDate({
     app_id: game.appId,
     name: game.name,
     type: game.type || 'game',
@@ -149,12 +228,19 @@ function toCreateGameRequest(game: {
     total_reviews: game.totalReviews,
     chinese_positive_percentage: game.chinesePositivePercentage,
     chinese_total_reviews: game.chineseTotalReviews,
-    release_date: game.releaseDate,
+    release_date_text: game.releaseDate,
     coming_soon: game.comingSoon,
     is_early_access: game.isEarlyAccess,
-  }
+  })
 }
 
 // ==================== Exports ====================
 
-export { mergeGameData, extractAppIdFromSteamUrl, toCreateGameRequest }
+export {
+  mergeGameData,
+  extractAppIdFromSteamUrl,
+  toCreateGameRequest,
+  resolveReleaseDate,
+  withAlignedReleaseDate,
+  parseUpdateUserGameResponse,
+}

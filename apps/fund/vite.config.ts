@@ -16,10 +16,10 @@ export default defineConfig({
     port: 5174,
     strictPort: true,
     proxy: {
-      // 仅在未显式设置 VITE_API_URL 且请求相对路径时使用。
-      // 当前前端开发默认会直连 https://degenerates.site。
-      '/api': 'http://localhost:8787',
-      '/data': 'http://localhost:8787',
+      // 当显式设置 VITE_API_URL=（空字符串）请求相对路径时使用，代理到本地 Rust 后端默认端口 8080。
+      // 未设置 VITE_API_URL 时，本地开发默认会直连 https://degenerates.site。
+      '/api': 'http://localhost:8080',
+      '/data': 'http://localhost:8080',
     },
   },
   build: {

@@ -112,12 +112,20 @@ interface CreateGameRequest {
   header_image?: string
   capsule_image?: string
   steam_url?: string
+  status?: GameStatus
   is_free?: boolean
   categories?: string[]
   genres?: string[]
   developers?: string[]
   publishers?: string[]
+  positive_percentage?: number
+  total_reviews?: number
+  chinese_positive_percentage?: number
+  chinese_total_reviews?: number
+  release_date?: string
   release_date_text?: string
+  coming_soon?: boolean
+  is_early_access?: boolean
 }
 
 interface CreateGameResponse {
@@ -187,13 +195,25 @@ interface AddUserGameErrorResponse {
   app_id?: number
 }
 
+interface MessageResponse {
+  message: string
+}
+
 interface UpdateUserGameRequest {
   status?: GameStatus
   is_pinned?: boolean
 }
 
-interface UpdateUserGameResponse {
-  data: UserGame
+type UpdateUserGameResponse =
+  | {
+      data: UserGame | MessageResponse
+    }
+  | MessageResponse
+  | UserGame
+
+interface UpdateUserGameResult {
+  userGame: UserGame | null
+  message?: string
 }
 
 interface GetUserGamesResponse {
@@ -222,7 +242,9 @@ export type {
   AddUserGameRequest,
   AddUserGameResponse,
   AddUserGameErrorResponse,
+  MessageResponse,
   UpdateUserGameRequest,
   UpdateUserGameResponse,
+  UpdateUserGameResult,
   GetUserGamesResponse,
 }

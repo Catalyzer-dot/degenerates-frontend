@@ -12,7 +12,17 @@ import {
   loadWatchlist,
 } from '@services/api'
 import type { DailyData, FundMeta, GzData, HoldingsData, QuoteRow } from '@/types'
-import { isAfterClose, isTradeMinute, num, pct, pctClass } from '@/utils/format'
+import {
+  getBeijingDateString,
+  isAfterClose,
+  isBeijingWeekday,
+  isTodayDate,
+  isTradeMinute,
+  num,
+  pct,
+  pctClass,
+  toNumber,
+} from '@/utils/format'
 import shared from '@/styles/shared.module.scss'
 import styles from './index.module.scss'
 
@@ -22,24 +32,6 @@ interface Props {
 
 function sortDailyRowsDesc(rows: DailyData['rows'] | undefined): DailyData['rows'] {
   return [...(rows || [])].sort((a, b) => b.date.localeCompare(a.date))
-}
-
-function toNumber(value: string | null | undefined): number | null {
-  if (!value) return null
-  const numValue = Number(value)
-  return Number.isFinite(numValue) ? numValue : null
-}
-
-function getTodayDateString(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function isTodayDate(value: string | null | undefined): boolean {
-  return !!value && value.slice(0, 10) === getTodayDateString()
 }
 
 function deriveDailyChange(latestValue: string, previousValue: string, fallback: string): string {
@@ -369,6 +361,41 @@ export default function Detail({ code }: Props) {
     return map
   }, [holdingQuotes])
 
+  const primaryValuation = useMemo(() => {
+    const isWeekday = isBeijingWeekday()
+    const todayStr = getBeijingDateString()
+    const latestNav = latestDailyRows[0] ?? null
+    const todayNav = latestNav?.date === todayStr ? latestNav : null
+    const hasTodayEstimate = !!gz?.gsz && isTodayDate(gz.gztime)
+
+    // 交易日：优先展示今日净值，其次展示今日估值；否则回退到最新净值
+    if (isWeekday && todayNav?.dwjz) {
+      return {
+        label: '净值',
+        value: todayNav.dwjz,
+        change: todayNav.jzzzl,
+        date: todayNav.date,
+      }
+    }
+    if (isWeekday && hasTodayEstimate && gz) {
+      return {
+        label: '当前估值',
+        value: gz.gsz,
+        change: gz.gszzl,
+        date: gz.gztime,
+      }
+    }
+    return {
+      label: '净值',
+      value: latestNav?.dwjz || '',
+      change: latestNav?.jzzzl || '',
+      date: latestNav?.date || '',
+    }
+  }, [gz, latestDailyRows])
+
+  const isLiveTrade = isTradeMinute()
+  const quoteTagText = isLiveTrade ? '实时' : isAfterClose() ? '收盘' : '最新'
+
   return (
     <div className={shared.page}>
       <header className={shared.header}>
@@ -433,83 +460,25 @@ export default function Detail({ code }: Props) {
 
         <section className={shared.card}>
           <div className={styles.metaGrid}>
-            {(() => {
-              const today = new Date()
-              const isWeekday = today.getDay() >= 1 && today.getDay() <= 5
-              const todayStr = getTodayDateString()
-              const todayNav = latestDailyRows[0]?.date === todayStr ? latestDailyRows[0] : null
-              const latestNav = latestDailyRows[0] ?? null
-              const hasTodayEstimate = !!gz?.gsz && isTodayDate(gz?.gztime)
-
-              // 交易日：优先展示今日净值，其次展示今日估值；否则回退到最新净值
-              if (isWeekday) {
-                if (todayNav?.dwjz) {
-                  return (
-                    <div>
-                      <label>净值</label>
-                      <span>
-                        {todayNav.dwjz}
-                        {todayNav.jzzzl && (
-                          <span className={pctClass(todayNav.jzzzl)}> {pct(todayNav.jzzzl)}</span>
-                        )}
+            <div>
+              <label>{primaryValuation.label}</label>
+              <span>
+                {primaryValuation.value ? (
+                  <>
+                    {primaryValuation.value}
+                    {primaryValuation.change && (
+                      <span className={pctClass(primaryValuation.change)}>
+                        {' '}
+                        {pct(primaryValuation.change)}
                       </span>
-                      <span className="metaDate">{todayNav.date}</span>
-                    </div>
-                  )
-                }
-                if (hasTodayEstimate) {
-                  return (
-                    <div>
-                      <label>当前估值</label>
-                      <span>
-                        {gz.gsz}
-                        {gz.gszzl && <span className={pctClass(gz.gszzl)}> {pct(gz.gszzl)}</span>}
-                      </span>
-                      <span className="metaDate">{gz.gztime}</span>
-                    </div>
-                  )
-                }
-                return (
-                  <div>
-                    <label>净值</label>
-                    <span>
-                      {latestNav?.dwjz ? (
-                        <>
-                          {latestNav.dwjz}
-                          {latestNav.jzzzl && (
-                            <span className={pctClass(latestNav.jzzzl)}>
-                              {' '}
-                              {pct(latestNav.jzzzl)}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        '—'
-                      )}
-                    </span>
-                    {latestNav?.date && <span className="metaDate">{latestNav.date}</span>}
-                  </div>
-                )
-              }
-              return (
-                <div>
-                  <label>净值</label>
-                  <span>
-                    {latestNav?.dwjz ? (
-                      <>
-                        {latestNav.dwjz}
-                        {latestNav.jzzzl && (
-                          <span className={pctClass(latestNav.jzzzl)}> {pct(latestNav.jzzzl)}</span>
-                        )}
-                      </>
-                    ) : (
-                      '—'
                     )}
-                  </span>
-                  {latestNav?.date && <span className="metaDate">{latestNav.date}</span>}
-                </div>
-              )
-            })()}
+                  </>
+                ) : (
+                  '—'
+                )}
+              </span>
+              {primaryValuation.date && <span className="metaDate">{primaryValuation.date}</span>}
+            </div>
             <div>
               <label>规模</label>
               <span>
@@ -575,17 +544,15 @@ export default function Detail({ code }: Props) {
                         <td className="num">
                           {quote?.chg != null ? (
                             <span className={styles.chgGroup}>
-                              <span className={pctClass(quote?.chg)}>{pct(quote?.chg)}</span>
-                              {quote != null && (
-                                <span
-                                  className={classNames(
-                                    styles.chgTag,
-                                    isTradeMinute() ? styles.liveTag : styles.closeTag
-                                  )}
-                                >
-                                  {isTradeMinute() ? '实时' : isAfterClose() ? '收盘' : '最新'}
-                                </span>
-                              )}
+                              <span className={pctClass(quote.chg)}>{pct(quote.chg)}</span>
+                              <span
+                                className={classNames(
+                                  styles.chgTag,
+                                  isLiveTrade ? styles.liveTag : styles.closeTag
+                                )}
+                              >
+                                {quoteTagText}
+                              </span>
                             </span>
                           ) : (
                             <span className="muted">-</span>

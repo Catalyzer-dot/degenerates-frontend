@@ -9,6 +9,7 @@ import type {
   Pagination,
 } from '../types'
 import { GAMES_API, GAMES_SEARCH_API, getGameApiUrl } from '../constants/api'
+import { withAlignedReleaseDate } from '../utils/gameDataMapper'
 import { getToken } from '@degenerates/auth'
 
 // ==================== Main Class ====================
@@ -227,7 +228,7 @@ class GameService {
       const response = await fetch(GAMES_API, {
         method: 'POST',
         headers: this.getAuthHeaders(),
-        body: JSON.stringify(params),
+        body: JSON.stringify(withAlignedReleaseDate(params)),
       })
 
       // Happy Path: 未认证
@@ -293,7 +294,7 @@ class GameService {
       const response = await fetch(gameUrl, {
         method: 'PUT',
         headers: this.getAuthHeaders(),
-        body: JSON.stringify(updates),
+        body: JSON.stringify(withAlignedReleaseDate(updates)),
       })
 
       // Happy Path: 未认证

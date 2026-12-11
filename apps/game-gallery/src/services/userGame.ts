@@ -8,9 +8,11 @@ import type {
   AddUserGameErrorResponse,
   UpdateUserGameRequest,
   UpdateUserGameResponse,
+  UpdateUserGameResult,
   GetUserGamesResponse,
 } from '../types'
 import { USER_GAMES_API, getUserGameApiUrl, getUserGameStatusApiUrl } from '../constants/api'
+import { parseUpdateUserGameResponse } from '../utils/gameDataMapper'
 import { getToken } from '@degenerates/auth'
 
 // ==================== Main Class ====================
@@ -163,9 +165,12 @@ class UserGameService {
    * 更新用户游戏状态（需认证）
    * @param gameId - 游戏 ID (UUID)
    * @param updates - 要更新的字段（status 和/或 is_pinned）
-   * @returns 成功时返回更新后的用户游戏关系对象，失败时返回 null
+   * @returns 成功时返回解析后的更新结果（兼容 MessageResponse 与 UserGame），失败时返回 null
    */
-  async updateUserGame(gameId: string, updates: UpdateUserGameRequest): Promise<UserGame | null> {
+  async updateUserGame(
+    gameId: string,
+    updates: UpdateUserGameRequest
+  ): Promise<UpdateUserGameResult | null> {
     // Happy Path: 游戏 ID 为空
     if (!gameId || gameId.trim() === '') {
       console.error('[UserGameService] Invalid game ID')
@@ -207,16 +212,22 @@ class UserGameService {
         return null
       }
 
+      if (response.status === 204) {
+        console.log(`[UserGameService] Successfully updated user game: ${gameId}`)
+        return { userGame: null, message: 'updated' }
+      }
+
       const data: UpdateUserGameResponse = await response.json()
+      const parsed = parseUpdateUserGameResponse(data)
 
       // Happy Path: 响应数据无效
-      if (!data || !data.data) {
+      if (!parsed) {
         console.error('[UserGameService] Invalid response data')
         return null
       }
 
       console.log(`[UserGameService] Successfully updated user game: ${gameId}`)
-      return data.data
+      return parsed
     } catch (error) {
       console.error('[UserGameService] Failed to update user game:', error)
       return null
