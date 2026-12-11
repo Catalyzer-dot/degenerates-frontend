@@ -9,6 +9,7 @@ export type MiniGameId =
   | 'jump'
   | 'fruit'
   | 'sokoban'
+  | 'spire'
 
 export type MiniGameCategory = 'arcade' | 'puzzle' | 'reflex' | 'strategy'
 
@@ -174,6 +175,19 @@ export const MINI_GAMES: readonly MiniGameMeta[] = [
     accentRgb: '20, 184, 166',
     gradient: 'linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)',
     scoreKeys: ['minigame_highscore_sokoban', 'sokoban_highscore', 'sokoban-best-score'],
+  },
+  {
+    id: 'spire',
+    name: '深渊尖塔',
+    description:
+      '高构筑深度肉鸽爬塔卡牌：超频连击、黑曜铁壁、暗网病毒三大流派，34张质变升级卡牌与18件遗物',
+    category: 'strategy',
+    categoryLabel: '策略',
+    accent: '#e11d48',
+    accentSecondary: '#a855f7',
+    accentRgb: '225, 29, 72',
+    gradient: 'linear-gradient(135deg, #e11d48 0%, #a855f7 100%)',
+    scoreKeys: ['minigame_highscore_spire', 'cyberspire_highscore', 'spire-best-score'],
   },
 ]
 

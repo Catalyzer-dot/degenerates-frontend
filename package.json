@@ -20,7 +20,7 @@
     "lint": "npm run lint -w packages/auth && npm run lint -w packages/ui && npm run lint -w apps/home && npm run lint -w apps/game-gallery && npm run lint -w apps/fund",
     "typecheck": "npm run type-check -w packages/auth && npm run type-check -w packages/ui && npm run type-check -w apps/home && npm run type-check -w apps/game-gallery && npm run type-check -w apps/fund",
     "type-check": "npm run typecheck",
-    "test": "node --test tools/windows/server-config.test.ts packages/auth/tests/url.test.ts packages/auth/tests/auth.test.ts packages/ui/tests/appHeader.test.ts apps/home/tests/networkTools.test.ts apps/game-gallery/tests/gameDataMapper.test.ts apps/game-gallery/tests/towerDefense.test.ts apps/game-gallery/tests/godotTowerDefenseBalance.test.ts apps/game-gallery/tests/game2048.test.ts apps/game-gallery/tests/memoryGame.test.ts apps/game-gallery/tests/flappyBird.test.ts apps/game-gallery/tests/match3.test.ts apps/game-gallery/tests/sokoban.test.ts apps/fund/tests/format.test.ts",
+    "test": "node --test tools/windows/server-config.test.ts packages/auth/tests/url.test.ts packages/auth/tests/auth.test.ts packages/ui/tests/appHeader.test.ts apps/home/tests/networkTools.test.ts apps/game-gallery/tests/gameDataMapper.test.ts apps/game-gallery/tests/towerDefense.test.ts apps/game-gallery/tests/godotTowerDefenseBalance.test.ts apps/game-gallery/tests/game2048.test.ts apps/game-gallery/tests/memoryGame.test.ts apps/game-gallery/tests/flappyBird.test.ts apps/game-gallery/tests/match3.test.ts apps/game-gallery/tests/sokoban.test.ts apps/game-gallery/tests/cyberSpireEngine.test.ts apps/fund/tests/format.test.ts",
     "prepare": "husky || true"
   },
   "lint-staged": {

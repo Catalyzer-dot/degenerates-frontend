@@ -559,3 +559,41 @@
     transform: translate(-50%, -50%);
   }
 }
+
+// 深渊尖塔图标 — 三卡扇面剪影
+.spireIcon {
+  position: relative;
+  width: 72%;
+  height: 72%;
+}
+
+.spireCardLeft,
+.spireCardCenter,
+.spireCardRight {
+  position: absolute;
+  width: 44%;
+  height: 66%;
+  border-radius: 6px;
+  bottom: 12%;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+}
+
+.spireCardLeft {
+  left: 8%;
+  background: linear-gradient(135deg, #38bdf8 0%, #1d4ed8 100%);
+  transform: rotate(-16deg);
+}
+
+.spireCardRight {
+  right: 8%;
+  background: linear-gradient(135deg, #4ade80 0%, #15803d 100%);
+  transform: rotate(16deg);
+}
+
+.spireCardCenter {
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, #fb7185 0%, #e11d48 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+}
