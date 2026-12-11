@@ -43,6 +43,50 @@ const names: Record<string, string> = {
 const INTERMEDIATE_NUMBER_RE = /^-?(?:\d*\.?)?$/
 const COMPLETE_NUMBER_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/
 
+type NumericValidation =
+  | { kind: 'empty' }
+  | { kind: 'intermediate' }
+  | { kind: 'valid'; value: number }
+  | { kind: 'unsafe'; message: string }
+  | { kind: 'invalid'; message: string }
+
+function validateNumericInput(trimmed: string): NumericValidation {
+  if (!trimmed) return { kind: 'empty' }
+  if (COMPLETE_NUMBER_RE.test(trimmed)) {
+    const numeric = Number(trimmed)
+    if (!Number.isFinite(numeric)) {
+      return { kind: 'unsafe', message: '数值超出安全范围，请切换源码模式编辑。' }
+    }
+    const isIntegerText = !trimmed.includes('.')
+    if (isIntegerText) {
+      const canonical = trimmed.replace(/^\+/, '')
+      if (!Number.isSafeInteger(numeric) || (numeric !== 0 && String(numeric) !== canonical)) {
+        return {
+          kind: 'unsafe',
+          message: '整数超出安全整数范围（如 SteamID64），请切换源码模式编辑。',
+        }
+      }
+    } else {
+      const intPart = trimmed.split('.')[0]
+      if (intPart && intPart !== '-' && !Number.isSafeInteger(Number(intPart))) {
+        return { kind: 'unsafe', message: '数值超出安全精度范围，请切换源码模式编辑。' }
+      }
+    }
+    return { kind: 'valid', value: numeric }
+  }
+  if (INTERMEDIATE_NUMBER_RE.test(trimmed)) return { kind: 'intermediate' }
+  return { kind: 'invalid', message: '请输入有效数字。' }
+}
+
+function collectStringFieldIds(parsed: ParsedConfig | null): Set<string> {
+  const ids = new Set<string>()
+  if (!parsed) return ids
+  for (const field of parsed.fields) {
+    if (typeof field.value === 'string') ids.add(field.id)
+  }
+  return ids
+}
+
 function category(field: ConfigField, parsed: ParsedConfig) {
   if (parsed.format === 'json' || parsed.iniMode === 'standard') {
     return field.path.length > 1 ? String(field.path[0]) : '基础设置'
@@ -79,6 +123,9 @@ export const ConfigContentEditor = memo(function ConfigContentEditor({
   const [error, setError] = useState('')
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [numberDrafts, setNumberDrafts] = useState<Record<string, string>>({})
+  const [lockedStringIds, setLockedStringIds] = useState<Set<string>>(() =>
+    collectStringFieldIds(parsed)
+  )
 
   const groups = useMemo(() => {
     const map = new Map<string, ConfigField[]>()
@@ -121,43 +168,29 @@ export const ConfigContentEditor = memo(function ConfigContentEditor({
 
   function handleNumberChange(id: string, field: ConfigField, raw: string) {
     setNumberDrafts((current) => ({ ...current, [id]: raw }))
-    const trimmed = raw.trim()
-    if (!trimmed || INTERMEDIATE_NUMBER_RE.test(trimmed)) {
-      if (COMPLETE_NUMBER_RE.test(trimmed)) {
-        const numeric = Number(trimmed)
-        if (Number.isFinite(numeric)) {
-          update(field, numeric)
-          return
-        }
-      }
+    const check = validateNumericInput(raw.trim())
+    if (check.kind === 'valid') {
+      update(field, check.value)
+    } else if (check.kind === 'empty' || check.kind === 'intermediate') {
       setError('')
-      return
+    } else {
+      setError(check.message)
     }
-    if (COMPLETE_NUMBER_RE.test(trimmed)) {
-      const numeric = Number(trimmed)
-      if (Number.isFinite(numeric)) {
-        update(field, numeric)
-        return
-      }
-    }
-    setError('请输入有效数字。')
   }
 
   function handleNumberBlur(id: string, field: ConfigField) {
     const draft = numberDrafts[id]
     if (draft === undefined) return
-    const trimmed = draft.trim()
-    if (trimmed && COMPLETE_NUMBER_RE.test(trimmed)) {
-      const numeric = Number(trimmed)
-      if (Number.isFinite(numeric)) {
-        if (numeric !== field.value) update(field, numeric)
-        else setError('')
-        clearNumberDraft(id)
-        return
-      }
+    const check = validateNumericInput(draft.trim())
+    if (check.kind === 'valid') {
+      if (check.value !== field.value) update(field, check.value)
+      else setError('')
+      clearNumberDraft(id)
+      return
     }
     clearNumberDraft(id)
-    setError('')
+    if (check.kind === 'unsafe') setError(check.message)
+    else setError('')
   }
 
   return (
@@ -169,6 +202,7 @@ export const ConfigContentEditor = memo(function ConfigContentEditor({
           disabled={!parsed}
           onClick={() => {
             setNumberDrafts({})
+            setLockedStringIds(collectStringFieldIds(parsed))
             setMode('form')
           }}
         >
@@ -205,24 +239,28 @@ export const ConfigContentEditor = memo(function ConfigContentEditor({
                 <legend>{group}</legend>
                 <div className={styles.configFields}>
                   {fields.map((field) => {
-                    const id = JSON.stringify(field.path)
+                    const id = field.id
                     const secret = /password|token|secret|apiKey/i.test(field.key)
-                    const isNumber = typeof field.value === 'number'
+                    const isLockedString = lockedStringIds.has(id)
+                    const isBoolean = !isLockedString && typeof field.value === 'boolean'
+                    const isNull = !isLockedString && field.value === null
+                    const isNumber = !isLockedString && typeof field.value === 'number'
+                    const textValue = typeof field.value === 'string' ? field.value : field.raw
                     return (
                       <div key={id} className={styles.configField}>
                         <label>
                           <span>{names[field.key] ?? field.key}</span>
                           <small>{field.path.join(' / ') || '根值'}</small>
-                          {typeof field.value === 'boolean' ? (
+                          {isBoolean ? (
                             <span>
                               <input
                                 type="checkbox"
-                                checked={field.value}
+                                checked={field.value as boolean}
                                 onChange={(event) => update(field, event.target.checked)}
                               />
                               {field.value ? '开启' : '关闭'}
                             </span>
-                          ) : field.value === null ? (
+                          ) : isNull ? (
                             <span>未设置（null，可在源码中修改）</span>
                           ) : isNumber ? (
                             <input
@@ -237,7 +275,7 @@ export const ConfigContentEditor = memo(function ConfigContentEditor({
                           ) : (
                             <input
                               type={secret && !revealed[id] ? 'password' : 'text'}
-                              value={field.value}
+                              value={textValue}
                               onChange={(event) => update(field, event.target.value)}
                             />
                           )}

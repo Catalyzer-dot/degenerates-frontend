@@ -37,6 +37,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
   const [editingConfig, setEditingConfig] = useState<number | null>(null)
   const [configFile, setConfigFile] = useState('')
   const [configContent, setConfigContent] = useState('')
+  const [configRevision, setConfigRevision] = useState(0)
   const [busy, setBusy] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [error, setError] = useState('')
@@ -44,11 +45,11 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
   const refreshingRef = useRef(false)
   const browsingRef = useRef(false)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (candidateToken?: string) => {
     if (refreshingRef.current || browsingRef.current) return null
     refreshingRef.current = true
     try {
-      const next = await getManagerState()
+      const next = await getManagerState(candidateToken)
       setState(next)
       setPaired(true)
       setError('')
@@ -85,9 +86,15 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
 
   async function pair(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setManagerToken(tokenInput)
-    const next = await refresh()
+    const candidate = tokenInput.trim()
+    if (!candidate) {
+      setError('请先输入 Windows 本地程序显示的配对密钥')
+      return
+    }
+    const next = await refresh(candidate)
     if (next) {
+      setManagerToken(candidate)
+      setTokenInput(candidate)
       setSteamCmdPath(next.steamCmdPath)
       setInstallRoot(next.installRoot)
       setNotice('已连接到这台 Windows 云服务器')
@@ -165,6 +172,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
       setEditingConfig(appId)
       setConfigFile(result.file)
       setConfigContent(result.content)
+      setConfigRevision((current) => current + 1)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法读取配置文件')
     }
@@ -480,7 +488,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                   <div className={styles.configEditor}>
                     <strong>{configFile}</strong>
                     <ConfigContentEditor
-                      key={`${app.appId}-${configFile}`}
+                      key={`${app.appId}-${configFile}-${configRevision}`}
                       filename={configFile}
                       value={configContent}
                       onChange={setConfigContent}

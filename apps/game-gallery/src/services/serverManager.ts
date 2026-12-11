@@ -32,14 +32,25 @@ export interface ManagerState {
 }
 
 export function getManagerToken(): string {
-  const sessionToken = sessionStorage.getItem(TOKEN_KEY)
-  if (sessionToken) return sessionToken
-  const legacyToken = localStorage.getItem(TOKEN_KEY)
-  if (legacyToken !== null) {
-    const normalized = legacyToken.trim()
-    if (normalized) sessionStorage.setItem(TOKEN_KEY, normalized)
-    localStorage.removeItem(TOKEN_KEY)
-    return normalized
+  const rawSession = sessionStorage.getItem(TOKEN_KEY)
+  const rawLegacy = localStorage.getItem(TOKEN_KEY)
+  if (rawLegacy !== null) localStorage.removeItem(TOKEN_KEY)
+
+  if (rawSession !== null) {
+    const trimmedSession = rawSession.trim()
+    if (trimmedSession) {
+      if (trimmedSession !== rawSession) sessionStorage.setItem(TOKEN_KEY, trimmedSession)
+      return trimmedSession
+    }
+    sessionStorage.removeItem(TOKEN_KEY)
+  }
+
+  if (rawLegacy !== null) {
+    const trimmedLegacy = rawLegacy.trim()
+    if (trimmedLegacy) {
+      sessionStorage.setItem(TOKEN_KEY, trimmedLegacy)
+      return trimmedLegacy
+    }
   }
   return ''
 }
@@ -63,8 +74,12 @@ function getRequestTimeoutMs(path: string): number {
   return DEFAULT_TIMEOUT_MS
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getManagerToken()
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  tokenOverride?: string
+): Promise<T> {
+  const token = tokenOverride !== undefined ? tokenOverride.trim() : getManagerToken()
   if (!token) throw new Error('请先输入 Windows 本地程序显示的配对密钥')
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), getRequestTimeoutMs(path))
@@ -78,8 +93,28 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         'X-Manager-Token': token,
       },
     })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result?.error ?? `请求失败（${response.status}）`)
+    const rawText = await response.text()
+    let result: unknown = null
+    if (rawText) {
+      try {
+        result = JSON.parse(rawText)
+      } catch {
+        result = null
+      }
+    }
+    if (!response.ok) {
+      const errorMessage =
+        result &&
+        typeof result === 'object' &&
+        'error' in result &&
+        typeof (result as { error?: unknown }).error === 'string'
+          ? (result as { error: string }).error
+          : rawText.trim() || `请求失败（${response.status}）`
+      throw new Error(errorMessage)
+    }
+    if (result === null) {
+      throw new Error(rawText.trim() || '本机程序返回了无效的响应格式')
+    }
     return result as T
   } catch (cause) {
     if (controller.signal.aborted)
@@ -93,7 +128,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
-export const getManagerState = () => request<ManagerState>('/state')
+export const getManagerState = (candidateToken?: string) =>
+  request<ManagerState>('/state', {}, candidateToken)
 
 export const saveManagerSettings = (settings: Pick<ManagerState, 'steamCmdPath' | 'installRoot'>) =>
   request<ManagerState>('/settings', { method: 'PUT', body: JSON.stringify(settings) })

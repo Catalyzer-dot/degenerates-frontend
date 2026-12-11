@@ -139,6 +139,133 @@ test('Standard INI edits Windows paths, quoted/unquoted strings, numbers and boo
   assert.equal(parsed.fields[6].value, false)
 })
 
+test('INI preserves SteamID64, leading-zero strings, and safe integer boundaries', () => {
+  const source = [
+    '[Ids]',
+    'AdminSteamId=76561198012345678',
+    'PinCode=001234',
+    'NegZeroCode=-001234',
+    'SafeMax=9007199254740991',
+    'UnsafeInt=9007199254740993',
+    'SafeMin=-9007199254740991',
+    'UnsafeNeg=-9007199254740993',
+    'Zero=0',
+    '',
+  ].join('\r\n')
+
+  const parsed = parseServerConfig(source, 'ids.ini')
+  const byKey = new Map(parsed.fields.map((f) => [f.key, f]))
+
+  assert.equal(byKey.get('AdminSteamId')!.value, '76561198012345678')
+  assert.equal(typeof byKey.get('AdminSteamId')!.value, 'string')
+  assert.equal(byKey.get('PinCode')!.value, '001234')
+  assert.equal(typeof byKey.get('PinCode')!.value, 'string')
+  assert.equal(byKey.get('NegZeroCode')!.value, '-001234')
+  assert.equal(typeof byKey.get('NegZeroCode')!.value, 'string')
+
+  assert.equal(byKey.get('SafeMax')!.value, 9007199254740991)
+  assert.equal(typeof byKey.get('SafeMax')!.value, 'number')
+  assert.equal(byKey.get('UnsafeInt')!.value, '9007199254740993')
+  assert.equal(typeof byKey.get('UnsafeInt')!.value, 'string')
+
+  assert.equal(byKey.get('SafeMin')!.value, -9007199254740991)
+  assert.equal(typeof byKey.get('SafeMin')!.value, 'number')
+  assert.equal(byKey.get('UnsafeNeg')!.value, '-9007199254740993')
+  assert.equal(typeof byKey.get('UnsafeNeg')!.value, 'string')
+  assert.equal(byKey.get('Zero')!.value, 0)
+
+  // Editing SteamID64 & leading-zero string keeps exact digits without rounding.
+  const updatedSteam = updateServerConfig(
+    source,
+    parsed,
+    byKey.get('AdminSteamId')!,
+    '76561198012345679'
+  )
+  assert.ok(updatedSteam.includes('AdminSteamId=76561198012345679\r\n'))
+  assert.equal(parseServerConfig(updatedSteam, 'ids.ini').fields[0].value, '76561198012345679')
+
+  // OptionSettings also protects SteamID64 & leading zeros.
+  const optSource = 'OptionSettings=(SteamId=76561198012345678,Code=0042,Safe=9007199254740991)\r\n'
+  const optParsed = parseServerConfig(optSource, 'PalWorldSettings.ini')
+  assert.equal(optParsed.fields[0].value, '76561198012345678')
+  assert.equal(optParsed.fields[1].value, '0042')
+  assert.equal(optParsed.fields[2].value, 9007199254740991)
+
+  // updateServerConfig rejects unsafe JS numbers directly.
+  assert.throws(() =>
+    updateServerConfig(source, parsed, byKey.get('SafeMax')!, Number('9007199254740992'))
+  )
+})
+
+test('Standard INI assigns unique stable IDs to duplicate keys in the same section and updates each independently', () => {
+  const source = ['[Mods]', 'ModId=111', 'ModId=222', 'ModId=333', ''].join('\r\n')
+
+  let current = source
+  let parsed = parseServerConfig(current, 'mods.ini')
+  assert.deepEqual(
+    parsed.fields.map((f) => f.id),
+    ['["Mods","ModId"]#0', '["Mods","ModId"]#1', '["Mods","ModId"]#2']
+  )
+
+  // Expanding the first entry shifts byte offsets, yet all IDs stay stable and independent.
+  current = updateServerConfig(current, parsed, parsed.fields[0], 111111111)
+  parsed = parseServerConfig(current, 'mods.ini')
+  assert.deepEqual(
+    parsed.fields.map((f) => f.id),
+    ['["Mods","ModId"]#0', '["Mods","ModId"]#1', '["Mods","ModId"]#2']
+  )
+  assert.deepEqual(
+    parsed.fields.map((f) => f.value),
+    [111111111, 222, 333]
+  )
+
+  // Editing the second duplicate entry leaves 1st and 3rd untouched.
+  current = updateServerConfig(current, parsed, parsed.fields[1], 999)
+  parsed = parseServerConfig(current, 'mods.ini')
+  assert.equal(current, ['[Mods]', 'ModId=111111111', 'ModId=999', 'ModId=333', ''].join('\r\n'))
+  assert.deepEqual(
+    parsed.fields.map((f) => f.value),
+    [111111111, 999, 333]
+  )
+})
+
+test('Empty string fields written with numeric or IP values preserve string writeback', () => {
+  // Quoted empty string in OptionSettings stays quoted string when given numeric text.
+  const optSource = 'OptionSettings=(AdminPassword="",PublicIP="",Port=8211)\r\n'
+  const optParsed = parseServerConfig(optSource, 'PalWorldSettings.ini')
+  const updatedPwd = updateServerConfig(optSource, optParsed, optParsed.fields[0], '123456')
+  assert.ok(updatedPwd.includes('AdminPassword="123456"'))
+  const reparsedPwd = parseServerConfig(updatedPwd, 'PalWorldSettings.ini')
+  assert.equal(reparsedPwd.fields[0].value, '123456')
+  assert.equal(typeof reparsedPwd.fields[0].value, 'string')
+
+  // Unquoted empty string in standard INI supports typing "127" then "127.0.0.1" as string writeback.
+  const stdSource = '[Network]\r\nBindIP=\r\nQuotedPin=""\r\n'
+  let stdParsed = parseServerConfig(stdSource, 'net.ini')
+  assert.equal(stdParsed.fields[0].value, '')
+  const step1 = updateServerConfig(stdSource, stdParsed, stdParsed.fields[0], '127')
+  assert.ok(step1.includes('BindIP=127\r\n'))
+  stdParsed = parseServerConfig(step1, 'net.ini')
+  const step2 = updateServerConfig(step1, stdParsed, stdParsed.fields[0], '127.0.0.1')
+  assert.ok(step2.includes('BindIP=127.0.0.1\r\n'))
+  assert.equal(parseServerConfig(step2, 'net.ini').fields[0].value, '127.0.0.1')
+
+  const quotedPinUpdated = updateServerConfig(
+    stdSource,
+    parseServerConfig(stdSource, 'net.ini'),
+    parseServerConfig(stdSource, 'net.ini').fields[1],
+    '098765'
+  )
+  assert.ok(quotedPinUpdated.includes('QuotedPin="098765"\r\n'))
+  assert.equal(typeof parseServerConfig(quotedPinUpdated, 'net.ini').fields[1].value, 'string')
+
+  // JSON empty string field written with digits remains a JSON string.
+  const jsonSource = '{"pin":""}'
+  const jsonParsed = parseServerConfig(jsonSource, 'config.json')
+  const jsonUpdated = updateServerConfig(jsonSource, jsonParsed, jsonParsed.fields[0], '12345')
+  assert.deepEqual(JSON.parse(jsonUpdated), { pin: '12345' })
+})
+
 test('INI rejects incomplete quotes/tuples, newlines and invalid tuple edits', () => {
   assert.throws(() => parseServerConfig(ini.slice(0, -8), 'settings.ini'))
   assert.throws(() => parseServerConfig('OptionSettings=(PublicIP="111.228.12', 'settings.ini'))

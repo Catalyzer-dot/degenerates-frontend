@@ -1,4 +1,5 @@
 export type ConfigField = {
+  id: string
   path: (string | number)[]
   key: string
   value: string | number | boolean | null
@@ -11,6 +12,16 @@ export type ParsedConfig = {
   format: 'json' | 'ini'
   iniMode?: 'optionSettings' | 'standard'
   fields: ConfigField[]
+}
+
+function assignFieldIds(fields: Omit<ConfigField, 'id'>[]): ConfigField[] {
+  const counts = new Map<string, number>()
+  return fields.map((field) => {
+    const base = JSON.stringify(field.path)
+    const index = counts.get(base) ?? 0
+    counts.set(base, index + 1)
+    return { ...field, id: `${base}#${index}` }
+  })
 }
 
 // Escape double quotes and immediately-preceding/trailing backslashes while leaving
@@ -87,7 +98,26 @@ function splitRanges(source: string, start: number, end: number): [number, numbe
 
 function parseIniScalar(raw: string): ConfigField['value'] {
   if (/^(True|False)$/i.test(raw)) return raw.toLowerCase() === 'true'
-  if (/^-?\d+(?:\.\d+)?$/.test(raw)) return Number(raw)
+  if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
+    const isInteger = !raw.includes('.')
+    if (isInteger) {
+      // Keep leading-zero strings (e.g. "001234") as strings.
+      if (/^-?0\d+$/.test(raw)) return raw
+      const num = Number(raw)
+      if (Number.isSafeInteger(num) && String(num) === raw.replace(/^\+/, '')) {
+        return num
+      }
+      // Keep unsafe 64-bit integers (e.g. SteamID64 "76561198012345678") as strings.
+      return raw
+    }
+    const intPart = raw.split('.')[0]
+    if (intPart && intPart !== '-' && !Number.isSafeInteger(Number(intPart))) {
+      return raw
+    }
+    const num = Number(raw)
+    if (Number.isFinite(num)) return num
+    return raw
+  }
   if (raw.startsWith('"')) {
     if (!isClosedDoubleQuoted(raw)) {
       throw new Error('配置内容不完整：引号未闭合，请在源码中检查。')
@@ -104,7 +134,7 @@ function parseIniScalar(raw: string): ConfigField['value'] {
 }
 
 function parseStandardIni(source: string): ParsedConfig {
-  const fields: ConfigField[] = []
+  const fields: Omit<ConfigField, 'id'>[] = []
   let section = ''
   let offset = 0
   const hasBom = source.startsWith('\uFEFF')
@@ -150,7 +180,7 @@ function parseStandardIni(source: string): ParsedConfig {
   if (!fields.length) {
     throw new Error('此 INI 暂不支持表单，请使用源码编辑。')
   }
-  return { format: 'ini', iniMode: 'standard', fields }
+  return { format: 'ini', iniMode: 'standard', fields: assignFieldIds(fields) }
 }
 
 function parseIni(source: string): ParsedConfig {
@@ -190,7 +220,7 @@ function parseIni(source: string): ParsedConfig {
     const value = parseIniScalar(raw)
     return { path: [key], key, value, raw, start: valueStart, end: valueStart + raw.length }
   })
-  return { format: 'ini', iniMode: 'optionSettings', fields }
+  return { format: 'ini', iniMode: 'optionSettings', fields: assignFieldIds(fields) }
 }
 
 export function parseServerConfig(source: string, filename: string): ParsedConfig {
@@ -201,7 +231,7 @@ export function parseServerConfig(source: string, filename: string): ParsedConfi
     } catch {
       throw new Error('JSON 格式有误，请在源码中检查。')
     }
-    const fields: ConfigField[] = []
+    const fields: Omit<ConfigField, 'id'>[] = []
     function visit(value: unknown, path: (string | number)[]) {
       if (value !== null && typeof value === 'object') {
         Object.entries(value).forEach(([key, child]) =>
@@ -219,7 +249,7 @@ export function parseServerConfig(source: string, filename: string): ParsedConfi
       }
     }
     visit(document, [])
-    return { format: 'json', fields }
+    return { format: 'json', fields: assignFieldIds(fields) }
   }
   return parseIni(source)
 }
@@ -259,6 +289,9 @@ export function updateServerConfig(
     else raw = value ? 'True' : 'False'
   } else if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new Error('请输入有效数字。')
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      throw new Error('整数超出安全范围，请切换源码模式编辑。')
+    }
     const decimals = field.raw.match(/\.(\d+)$/)?.[1].length
     raw = decimals ? value.toFixed(decimals) : String(value)
   } else {

@@ -232,16 +232,24 @@ function Browse-Path([string]$kind) {
     Add-Type -AssemblyName System.Windows.Forms
     if ($kind -eq 'steamcmd') {
         $dialog = New-Object Windows.Forms.OpenFileDialog
-        $dialog.Filter = 'SteamCMD (steamcmd.exe)|steamcmd.exe|Executable (*.exe)|*.exe'
-        $dialog.Title = '选择 steamcmd.exe'
-        if ($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { return $dialog.FileName }
-        return $null
+        try {
+            $dialog.Filter = 'steamcmd.exe|steamcmd.exe'
+            $dialog.Title = '选择 steamcmd.exe'
+            if ($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { return $dialog.FileName }
+            return $null
+        } finally {
+            $dialog.Dispose()
+        }
     }
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
-    $dialog.Description = '选择游戏安装根目录（通常是 steamapps\common）'
-    $dialog.ShowNewFolderButton = $true
-    if ($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { return $dialog.SelectedPath }
-    return $null
+    try {
+        $dialog.Description = '选择游戏安装根目录（通常是 steamapps\common）'
+        $dialog.ShowNewFolderButton = $true
+        if ($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { return $dialog.SelectedPath }
+        return $null
+    } finally {
+        $dialog.Dispose()
+    }
 }
 
 function Check-Folder([string]$folder) {
@@ -253,12 +261,48 @@ function Check-Folder([string]$folder) {
     }
 }
 
+function Assert-SafeLocalPath([string]$rawPath, [string]$label) {
+    if ([string]::IsNullOrWhiteSpace($rawPath)) {
+        throw "请在「安装目录」中选择有效的$label。"
+    }
+    $trimmed = $rawPath.Trim()
+    if ($trimmed -notmatch '^[A-Za-z]:\\') {
+        throw "$label必须是本地磁盘绝对路径（例如 D:\Servers），不支持网络共享路径或设备路径。"
+    }
+    try {
+        $full = Normalize-FullPath $trimmed
+    } catch {
+        throw "$label路径格式无效。"
+    }
+    $volumeRoot = Normalize-FullPath ([IO.Path]::GetPathRoot($full))
+    if ($full -ieq $volumeRoot) {
+        throw "$label不能是磁盘根目录。"
+    }
+    $sysRoots = @($env:SystemRoot, $env:windir) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+    foreach ($sysRoot in $sysRoots) {
+        $normSysRoot = Normalize-FullPath $sysRoot
+        if ($full -ieq $normSysRoot -or (Test-PathWithinRoot $full $normSysRoot)) {
+            throw "$label不能位于 Windows 系统目录内。"
+        }
+    }
+    Assert-NoReparsePointInTree $full
+    return $full
+}
+
 function Check-Settings([string]$steamCmdPath, [string]$installRoot) {
-    if (-not $steamCmdPath -or -not (Test-Path -LiteralPath $steamCmdPath -PathType Leaf) -or
-        [IO.Path]::GetFileName($steamCmdPath) -ine 'steamcmd.exe') {
+    if ([string]::IsNullOrWhiteSpace($steamCmdPath)) {
         throw '请在「安装目录」中选择 steamcmd.exe 并保存。'
     }
-    if (-not $installRoot -or -not (Test-Path -LiteralPath $installRoot -PathType Container)) {
+    $normSteamCmd = Assert-SafeLocalPath $steamCmdPath 'SteamCMD 路径'
+    if (-not (Test-Path -LiteralPath $normSteamCmd -PathType Leaf) -or
+        [IO.Path]::GetFileName($normSteamCmd) -ine 'steamcmd.exe') {
+        throw '请在「安装目录」中选择 steamcmd.exe 并保存。'
+    }
+    if ([string]::IsNullOrWhiteSpace($installRoot)) {
+        throw '请在「安装目录」中选择已有的游戏安装根目录并保存。'
+    }
+    $normInstallRoot = Assert-SafeLocalPath $installRoot '游戏安装根目录'
+    if (-not (Test-Path -LiteralPath $normInstallRoot -PathType Container)) {
         throw '请在「安装目录」中选择已有的游戏安装根目录并保存。'
     }
 }
@@ -369,27 +413,49 @@ function Get-NormalizedDirPrefix([string]$dir) {
     return $norm + $sep
 }
 
-function Test-PathWithinRoot([string]$path, [string]$root) {
-    $fullPath = Normalize-FullPath $path
-    $prefix = Get-NormalizedDirPrefix $root
-    return $fullPath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+function Test-PathWithinRoot($path, $root) {
+    if ($null -eq $path -or $null -eq $root) { return $false }
+    $pathText = [string]$path
+    $rootText = [string]$root
+    if ([string]::IsNullOrWhiteSpace($pathText) -or [string]::IsNullOrWhiteSpace($rootText)) { return $false }
+    if ($pathText -match '^(?:\\\?\?\\|\\\\[\?\.]\\|\\Device\\)') { return $false }
+    try {
+        $fullPath = Normalize-FullPath $pathText
+        $prefix = Get-NormalizedDirPrefix $rootText
+        return $fullPath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+    } catch {
+        return $false
+    }
 }
 
-function Assert-NoReparsePointInTree([string]$path, [string]$root) {
-    $fullRoot = Normalize-FullPath $root
+function Assert-NoReparsePointInTree([string]$path, [string]$root = '') {
     $fullPath = Normalize-FullPath $path
-    if ($fullPath -ine $fullRoot -and -not (Test-PathWithinRoot $fullPath $fullRoot)) {
-        throw '配置文件必须位于服务器安装目录内。'
+    if (-not [string]::IsNullOrWhiteSpace($root)) {
+        $fullRoot = Normalize-FullPath $root
+        if ($fullPath -ine $fullRoot -and -not (Test-PathWithinRoot $fullPath $fullRoot)) {
+            throw '路径必须位于目标目录内。'
+        }
     }
+    $volumeRoot = Normalize-FullPath ([IO.Path]::GetPathRoot($fullPath))
     $current = $fullPath
     while ($current) {
-        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
-        if ($null -ne $item) {
-            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        if ($current -ieq $volumeRoot) { break }
+        try {
+            $attr = [IO.File]::GetAttributes($current)
+            if (($attr -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
                 throw '不允许访问符号链接或目录联接点。'
             }
+        } catch {
+            $ex = $_.Exception
+            if ($ex -is [Management.Automation.MethodInvocationException] -and $null -ne $ex.InnerException) {
+                $ex = $ex.InnerException
+            }
+            if (($ex -is [IO.FileNotFoundException]) -or ($ex -is [IO.DirectoryNotFoundException])) {
+                # Segment does not exist yet; continue checking existing ancestor directories.
+            } else {
+                throw
+            }
         }
-        if ($current -ieq $fullRoot) { break }
         $parent = [IO.Path]::GetDirectoryName($current)
         if (-not $parent) { break }
         $parent = Normalize-FullPath $parent
@@ -436,19 +502,20 @@ function Get-AppTarget([int]$appId) {
     $target = Normalize-FullPath (Join-Path $root $resolved.folder)
     if (-not (Test-PathWithinRoot $target $root)) { throw 'Install folder is outside the configured root.' }
     if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw "未找到安装文件夹「$($resolved.folder)」。请检查游戏安装根目录，或点击「下载／更新」。" }
-    Assert-NoReparsePointInTree $target $target
+    Assert-NoReparsePointInTree $target $root
     return @{ app = $app; target = $target; folder = $resolved.folder; name = $resolved.manifest.name }
 }
 
 function Get-ProcessExecutablePath($process, [object[]]$processSnapshot = $null) {
     if ($null -eq $process) { return $null }
+    if ($process.PSObject.Properties.Name -contains 'ExecutablePath') {
+        if ($process.ExecutablePath) { return [string]$process.ExecutablePath }
+        return $null
+    }
     $procId = $null
     if ($process.PSObject.Properties.Name -contains 'Id') { $procId = [int]$process.Id }
     elseif ($process.PSObject.Properties.Name -contains 'ProcessId') { $procId = [int]$process.ProcessId }
 
-    if ($process.PSObject.Properties.Name -contains 'ExecutablePath' -and $process.ExecutablePath) {
-        return [string]$process.ExecutablePath
-    }
     if ($null -ne $processSnapshot -and $null -ne $procId) {
         $snap = $processSnapshot | Where-Object { $_.ProcessId -eq $procId } | Select-Object -First 1
         if ($snap -and $snap.ExecutablePath) { return [string]$snap.ExecutablePath }
@@ -470,49 +537,56 @@ function Get-ProcessExecutablePath($process, [object[]]$processSnapshot = $null)
 function Test-ProcessInTarget($process, [string]$target, [object[]]$processSnapshot = $null) {
     $exePath = Get-ProcessExecutablePath $process $processSnapshot
     if (-not $exePath) { return $false }
-    try {
-        return Test-PathWithinRoot $exePath $target
-    } catch {
-        return $false
-    }
+    return Test-PathWithinRoot $exePath $target
 }
 
-function Find-RunningServer([int]$appId, [string]$target, [object[]]$processSnapshot = $null) {
+function Find-RunningServers([int]$appId, [string]$target, [object[]]$processSnapshot = $null) {
     $snapshot = $processSnapshot
     if ($null -eq $snapshot) {
         $snapshot = @(Get-CimInstance Win32_Process)
     }
 
+    $results = New-Object 'System.Collections.Generic.List[object]'
+    $seenPids = @{}
+
     if ($script:serverProcesses.ContainsKey($appId)) {
         $trackedPid = [int]$script:serverProcesses[$appId]
         $trackedProc = Get-Process -Id $trackedPid -ErrorAction SilentlyContinue
-        if ($trackedProc) {
+        if ($trackedProc -and (Test-ProcessInTarget $trackedProc $target $snapshot)) {
             $trackedExe = Get-ProcessExecutablePath $trackedProc $snapshot
-            if ($trackedExe -and (Test-PathWithinRoot $trackedExe $target)) {
-                return [pscustomobject]@{
-                    Id = $trackedProc.Id
-                    Path = $trackedExe
-                    Process = $trackedProc
-                }
-            }
+            $results.Add([pscustomobject]@{
+                Id = $trackedProc.Id
+                Path = $trackedExe
+                Process = $trackedProc
+            })
+            $seenPids[$trackedProc.Id] = $true
+        } else {
+            # Evict stale or reused PID whose executable is not verified inside target.
+            $script:serverProcesses.Remove($appId)
         }
-        # Evict stale or reused PID whose executable is not verified inside target.
-        $script:serverProcesses.Remove($appId)
     }
 
-    $match = $snapshot | Where-Object {
-        $_.ExecutablePath -and (Test-PathWithinRoot $_.ExecutablePath $target)
-    } | Select-Object -First 1
-    if ($match) {
-        $proc = Get-Process -Id $match.ProcessId -ErrorAction SilentlyContinue
+    foreach ($entry in $snapshot) {
+        if (-not (Test-ProcessInTarget $entry $target $snapshot)) { continue }
+        $entryPid = [int]$entry.ProcessId
+        if ($seenPids.ContainsKey($entryPid)) { continue }
+        $proc = Get-Process -Id $entryPid -ErrorAction SilentlyContinue
         if ($proc) {
-            return [pscustomobject]@{
+            $results.Add([pscustomobject]@{
                 Id = $proc.Id
-                Path = [string]$match.ExecutablePath
+                Path = [string]$entry.ExecutablePath
                 Process = $proc
-            }
+            })
+            $seenPids[$proc.Id] = $true
         }
     }
+
+    return $results.ToArray()
+}
+
+function Find-RunningServer([int]$appId, [string]$target, [object[]]$processSnapshot = $null) {
+    $all = @(Find-RunningServers $appId $target $processSnapshot)
+    if ($all.Count -gt 0) { return $all[0] }
     return $null
 }
 
@@ -539,10 +613,15 @@ function Browse-Config([int]$appId) {
     $resolved = Get-AppTarget $appId
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object Windows.Forms.OpenFileDialog
-    $dialog.InitialDirectory = $resolved.target
-    $dialog.Filter = '配置文件|config;*.config;*.ini;*.cfg;*.json;*.xml;*.yaml;*.yml;*.toml;*.conf;*.properties;*.vdf;*.txt'
-    if ($dialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { return $null }
-    $path = Normalize-FullPath $dialog.FileName
+    try {
+        $dialog.InitialDirectory = $resolved.target
+        $dialog.Filter = '配置文件|config;*.config;*.ini;*.cfg;*.json;*.xml;*.yaml;*.yml;*.toml;*.conf;*.properties;*.vdf;*.txt'
+        if ($dialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { return $null }
+        $selectedFile = $dialog.FileName
+    } finally {
+        $dialog.Dispose()
+    }
+    $path = Normalize-FullPath $selectedFile
     $targetPrefix = Get-NormalizedDirPrefix $resolved.target
     if (-not $path.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw '配置文件必须位于服务器安装目录内。'
@@ -573,35 +652,39 @@ function Start-Server([int]$appId) {
 function Wait-ServerProcessesExit([int]$appId, [string]$target, [int]$timeoutMs) {
     $deadline = [DateTime]::UtcNow.AddMilliseconds($timeoutMs)
     while ([DateTime]::UtcNow -lt $deadline) {
-        $remaining = Find-RunningServer $appId $target
-        if ($null -eq $remaining) { return $true }
+        $remaining = @(Find-RunningServers $appId $target)
+        if ($remaining.Count -eq 0) { return $true }
         Start-Sleep -Milliseconds 200
     }
-    return ($null -eq (Find-RunningServer $appId $target))
+    return (@(Find-RunningServers $appId $target).Count -eq 0)
 }
 
 function Stop-Server([int]$appId) {
     $resolved = Get-AppTarget $appId
-    $running = Find-RunningServer $appId $resolved.target
-    if ($running) {
-        $procId = [int]$running.Id
-        $proc = $running.Process
-
-        $gracefulRequested = $false
-        if ($proc) {
-            try { $gracefulRequested = $proc.CloseMainWindow() } catch { $gracefulRequested = $false }
-        }
-        if (-not $gracefulRequested) {
-            try { & taskkill.exe /PID $procId /T 2>$null | Out-Null } catch { }
+    $runningList = @(Find-RunningServers $appId $resolved.target)
+    if ($runningList.Count -gt 0) {
+        $anyGraceful = $false
+        foreach ($running in $runningList) {
+            $procId = [int]$running.Id
+            $proc = $running.Process
+            $gracefulRequested = $false
+            if ($proc) {
+                try { $gracefulRequested = $proc.CloseMainWindow() } catch { $gracefulRequested = $false }
+            }
+            if ($gracefulRequested) {
+                $anyGraceful = $true
+            } else {
+                try { & taskkill.exe /PID $procId /T 2>$null | Out-Null } catch { }
+            }
         }
 
         $gracefulWaitMs = 2000
-        if ($gracefulRequested) { $gracefulWaitMs = 5000 }
+        if ($anyGraceful) { $gracefulWaitMs = 5000 }
         $exited = Wait-ServerProcessesExit $appId $resolved.target $gracefulWaitMs
 
         if (-not $exited) {
-            $stillRunning = Find-RunningServer $appId $resolved.target
-            if ($stillRunning) {
+            $stillRunningList = @(Find-RunningServers $appId $resolved.target)
+            foreach ($stillRunning in $stillRunningList) {
                 $killPid = [int]$stillRunning.Id
                 try { & taskkill.exe /PID $killPid /T /F 2>$null | Out-Null } catch { }
                 $check = Get-Process -Id $killPid -ErrorAction SilentlyContinue
@@ -669,19 +752,16 @@ function Start-Update($appId) {
     if ($target -ine $root -and -not (Test-PathWithinRoot $target $root)) {
         throw 'Install folder is outside the configured root.'
     }
-    if (Test-Path -LiteralPath $target) {
-        $item = Get-Item -LiteralPath $target -Force
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw 'Install folder is a link or junction.'
-        }
-    }
-    $running = Get-CimInstance Win32_Process | Where-Object {
-        $_.ExecutablePath -and (Test-PathWithinRoot $_.ExecutablePath $target)
+    Assert-NoReparsePointInTree $root
+    Assert-NoReparsePointInTree $target $root
+    $processSnapshot = @(Get-CimInstance Win32_Process)
+    $running = $processSnapshot | Where-Object {
+        Test-ProcessInTarget $_ $target $processSnapshot
     } | Select-Object -First 1
     if ($running) { throw 'A game server in this folder is running. Stop it before updating.' }
 
-    New-Item -ItemType Directory -Path $target -Force | Out-Null
-    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    [System.IO.Directory]::CreateDirectory($target) | Out-Null
+    [System.IO.Directory]::CreateDirectory($logDir) | Out-Null
     $jobId = [guid]::NewGuid().ToString('N')
     $out = Join-Path $logDir "$jobId.out.log"
     $err = Join-Path $logDir "$jobId.err.log"
@@ -754,8 +834,8 @@ try {
                 if ($script:config.job -and $script:config.job.status -eq 'running') { throw 'Cannot change folders during an update.' }
                 $body = Read-Body $request
                 Check-Settings ([string]$body.steamCmdPath) ([string]$body.installRoot)
-                $script:config.steamCmdPath = [IO.Path]::GetFullPath([string]$body.steamCmdPath)
-                $script:config.installRoot = [IO.Path]::GetFullPath([string]$body.installRoot)
+                $script:config.steamCmdPath = Normalize-FullPath ([string]$body.steamCmdPath).Trim()
+                $script:config.installRoot = Normalize-FullPath ([string]$body.installRoot).Trim()
                 Save-Config
                 Send-Json $context 200 (Public-State)
             } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/api/apps') {
