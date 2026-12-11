@@ -278,6 +278,12 @@ export interface PlayerCombatState {
   firstTwoCostUsedThisTurn: boolean
   firstKillSiphonUsed: boolean
   damageTakenInCombat: number
+  /** Per-turn combo draw cap counter for swift_thrust (max 3/turn) */
+  swiftThrustDrawsThisTurn?: number
+  /** Per-turn draw cap counter for combat_focus (max 3/turn) */
+  combatFocusDrawsThisTurn?: number
+  /** Cached Bio Amplifier relic bonus (+1 virus per card application) for live card preview */
+  bioAmplifierBonus?: number
 }
 
 export interface PendingSelection {
@@ -285,11 +291,30 @@ export interface PendingSelection {
   sourceCardUid: string
   sourceDefId: string
   sourceUpgraded: boolean
+  baseDrawOnExhaust?: number
   bonusDrawOnStatus?: number
   bonusEnergyOnStatus?: number
   tempStrengthGain?: number
   drawAfter?: number
   reduceCostBy?: number
+  /** Remaining executions for double-play effects (Holo Mirror / Dual Coprocessor) */
+  remainingExecutions?: number
+  targetEnemyUid?: string | null
+  /** Deferred played card awaiting post-play placement & draw hooks after selection resolves */
+  sourceCard?: CardInstance
+  postPlayPending?: boolean
+}
+
+export type PendingCardSelection = PendingSelection
+
+export interface CardDamagePreview {
+  executions: number
+  totalHits: number
+  rawTotalDamage: number
+  expectedHpDamage: number
+  blockedDamage: number
+  piercing: boolean
+  killsTarget: boolean
 }
 
 export interface CombatLogEntry {
@@ -515,8 +540,8 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 0,
     upgradedCost: 0,
     keywords: [],
-    baseDesc: '造成 4 点伤害。若本回合已打出 ≥3 张牌，抽 1 张牌。',
-    upgradedDesc: '造成 6 点伤害。若本回合已打出 ≥2 张牌，抽 1 张牌。',
+    baseDesc: '造成 4 点伤害。若本回合已打出 ≥3 张牌，抽 1 张牌（每回合最多触发 3 次）。',
+    upgradedDesc: '造成 6 点伤害。若本回合已打出 ≥2 张牌，抽 1 张牌（每回合最多触发 3 次）。',
     upgradeNote: '伤害 4→6 · 连击门槛 3→2',
   },
   pulse_burst: {
@@ -558,9 +583,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     upgradedCost: 0,
     requiresHandChoice: 'discard',
     keywords: ['strength'],
-    baseDesc: '弃置 1 张手牌，抽 2 张牌，本回合获得 +2 临时超频。',
-    upgradedDesc: '弃置 1 张手牌，抽 3 张牌，本回合获得 +3 临时超频。',
-    upgradeNote: '抽牌 2→3 · 临时超频 +2→+3',
+    baseDesc: '弃置 1 张手牌，抽 2 张牌，本回合获得 +2 临时超频（每回合抽牌上限 3 次）。',
+    upgradedDesc: '弃置 1 张手牌，抽 2 张牌，本回合获得 +4 临时超频（每回合抽牌上限 3 次）。',
+    upgradeNote: '临时超频 +2→+4',
   },
   echo_blade: {
     id: 'echo_blade',
@@ -662,8 +687,8 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 1,
     upgradedCost: 1,
     keywords: ['block'],
-    baseDesc: '获得 8 点护甲；若本回合打出过攻击牌，额外获得 4 点护甲。',
-    upgradedDesc: '获得 11 点护甲；若本回合打出过攻击牌，额外获得 5 点护甲。',
+    baseDesc: '获得 8 点护甲；若当前已有护甲或本回合打出过技能牌，额外获得 4 点护甲。',
+    upgradedDesc: '获得 11 点护甲；若当前已有护甲或本回合打出过技能牌，额外获得 5 点护甲。',
     upgradeNote: '基础甲 8→11 · 联动甲 4→5',
   },
   shield_slam: {
@@ -676,9 +701,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 1,
     upgradedCost: 0,
     keywords: ['block'],
-    baseDesc: '造成等同于你当前护甲值的伤害。',
-    upgradedDesc: '造成等同于你当前护甲值的伤害。',
-    upgradeNote: '降为 0 费核爆',
+    baseDesc: '先获得 3 点护甲，再造成等同于你当前护甲值的伤害。',
+    upgradedDesc: '先获得 4 点护甲，再造成等同于你当前护甲值的伤害。',
+    upgradeNote: '降为 0 费 · 先获甲 3→4',
   },
   furnace_recycle: {
     id: 'furnace_recycle',
@@ -691,9 +716,10 @@ export const CARD_DEFS: Record<string, CardDef> = {
     upgradedCost: 1,
     requiresHandChoice: 'exhaust',
     keywords: ['block', 'exhaust'],
-    baseDesc: '获得 9 点护甲，选择消耗 1 张手牌；若消耗状态牌，抽 1 牌并获 1 算力。',
-    upgradedDesc: '获得 13 点护甲，选择消耗 1 张手牌；若消耗状态牌，抽 2 牌并获 1 算力。',
-    upgradeNote: '护甲 9→13 · 废牌抽 1→2',
+    baseDesc: '获得 9 点护甲，选择消耗 1 张手牌并抽 1 张牌；若消耗状态牌，额外获得 1 算力。',
+    upgradedDesc:
+      '获得 13 点护甲，选择消耗 1 张手牌并抽 1 张牌；若消耗状态牌，额外获得 1 算力并再抽 1 张牌。',
+    upgradeNote: '护甲 9→13 · 状态牌额外多抽 1 张',
   },
   pulse_thorns: {
     id: 'pulse_thorns',
@@ -705,9 +731,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 1,
     upgradedCost: 1,
     keywords: ['thorns', 'block'],
-    baseDesc: '能力：获得 4 点荆棘反伤与 4 点护甲。',
-    upgradedDesc: '能力：获得 6 点荆棘反伤与 8 点护甲。',
-    upgradeNote: '荆棘 4→6 · 护甲 4→8',
+    baseDesc: '能力：获得 3 点荆棘反伤与 4 点护甲。',
+    upgradedDesc: '能力：获得 5 点荆棘反伤与 6 点护甲。',
+    upgradeNote: '荆棘 3→5 · 护甲 4→6',
   },
   stabilize_frame: {
     id: 'stabilize_frame',
@@ -831,9 +857,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 1,
     upgradedCost: 1,
     keywords: ['block', 'weak', 'virus'],
-    baseDesc: '获得 7 点护甲，对全体敌人施加 1 层虚弱与 2 层病毒。',
-    upgradedDesc: '获得 10 点护甲，对全体敌人施加 2 层虚弱与 3 层病毒。',
-    upgradeNote: '护甲 7→10 · 虚弱 1→2',
+    baseDesc: '获得 5 点护甲，对全体敌人施加 1 层虚弱与 2 层病毒。',
+    upgradedDesc: '获得 7 点护甲，对全体敌人施加 2 层虚弱与 3 层病毒。',
+    upgradeNote: '护甲 5→7 · 虚弱 1→2 · 病毒 2→3',
   },
   bouncing_worm: {
     id: 'bouncing_worm',
@@ -877,9 +903,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     innate: false,
     upgradedInnate: true,
     keywords: ['virus', 'innate'],
-    baseDesc: '能力：每回合开始时，对全体敌人施加 3 层病毒。',
-    upgradedDesc: '固有。能力：每回合开始时，对全体敌人施加 5 层病毒。',
-    upgradeNote: '获得【固有】 · 每回合 3→5 层',
+    baseDesc: '能力：每回合开始时，对全体敌人施加 2 层病毒。',
+    upgradedDesc: '固有。能力：每回合开始时，对全体敌人施加 3 层病毒。',
+    upgradeNote: '获得【固有】 · 每回合 2→3 层',
   },
   malicious_catalyst: {
     id: 'malicious_catalyst',
@@ -1118,8 +1144,8 @@ export const RELIC_DEFS: Record<string, RelicDef> = {
     name: '神经调谐器',
     rarity: 'uncommon',
     archetype: 'virus',
-    shortEffect: '每 5 技能 → 全体 7 伤',
-    description: '每累计打出 5 张技能牌，对全体敌人造成 7 点穿透伤害。',
+    shortEffect: '每 6 技能 → 全体 5 伤',
+    description: '每累计打出 6 张技能牌，对全体敌人造成 5 点无视护甲穿透伤害。',
   },
   lucky_chip: {
     id: 'lucky_chip',
@@ -1150,8 +1176,9 @@ export const RELIC_DEFS: Record<string, RelicDef> = {
     name: '双核协处理器',
     rarity: 'boss',
     archetype: 'fortress',
-    shortEffect: '首张 ≥2 费牌双发',
-    description: 'Boss 遗物：每回合你打出的第 1 张费用 ≥2 的牌额外结算 1 次！',
+    shortEffect: '首张原/现 ≥2 费攻技双发',
+    description:
+      'Boss 遗物：每回合你打出的第 1 张当前费用或基础费用 ≥2 的攻击/技能牌额外结算 1 次！',
   },
 }
 
@@ -1335,18 +1362,193 @@ export function computeEnemyIntentPreview(
 
 export function computeTotalIncomingDamage(combat: CombatState): number {
   let total = 0
+  let simPlayerVulnerable = combat.player.vulnerable
   for (const enemy of combat.enemies) {
     if (enemy.hp <= 0) continue
-    total += computeEnemyIntentPreview(enemy, combat.player).totalDamage
+    const spec = enemy.pattern[enemy.intentIndex % enemy.pattern.length]
+    const preview = computeEnemyIntentPreview(enemy, {
+      ...combat.player,
+      vulnerable: simPlayerVulnerable,
+    })
+    total += preview.totalDamage
+    if (spec.applyVulnerable) {
+      simPlayerVulnerable += spec.applyVulnerable
+    }
   }
   return total
 }
 
-/** Dynamic live description for a card in hand (reflecting Strength/Dexterity/Weak/Block/Echo) */
+function isDualCoprocessorEligible(card: CardInstance): boolean {
+  const def = getCardDef(card.defId)
+  if (def.type !== 'attack' && def.type !== 'skill') return false
+  return getEffectiveCardCost(card) >= 2 || def.cost >= 2
+}
+
+/**
+ * Pure damage estimator for a card against a target enemy, factoring in
+ * Strength/Weak/Vulnerable, enemy Block & Reactive Armor per hit,
+ * Singularity Nexus phase-2 mid-hit armor/virus cleanse, Bio Amplifier,
+ * and Holo Mirror / Dual Coprocessor double-play executions.
+ */
+export function estimateCardDamagePreview(
+  combat: CombatState,
+  run: RunState,
+  card: CardInstance,
+  targetEnemyUid?: string | null
+): CardDamagePreview {
+  const target =
+    (targetEnemyUid && combat.enemies.find((e) => e.uid === targetEnemyUid && e.hp > 0)) ||
+    combat.enemies.find((e) => e.hp > 0) ||
+    null
+
+  if (!target) {
+    return {
+      executions: 0,
+      totalHits: 0,
+      rawTotalDamage: 0,
+      expectedHpDamage: 0,
+      blockedDamage: 0,
+      piercing: false,
+      killsTarget: false,
+    }
+  }
+
+  const def = getCardDef(card.defId)
+  const u = card.upgraded
+  const p = combat.player
+
+  let executions = 1
+  if ((def.type === 'attack' || def.type === 'skill') && p.doublePlayCharges > 0) {
+    executions += 1
+  }
+  if (
+    hasRelic(run, 'dual_coprocessor') &&
+    !p.firstTwoCostUsedThisTurn &&
+    isDualCoprocessorEligible(card)
+  ) {
+    executions += 1
+  }
+
+  const bioBonus = hasRelic(run, 'bio_amplifier') ? 1 : 0
+  let simHp = target.hp
+  let simBlock = target.block
+  let simVuln = target.vulnerable
+  let simVirus = target.virus
+  let simPhase2 = target.phase2Triggered
+  let simPlayerBlock = p.block
+
+  let totalHits = 0
+  let rawTotalDamage = 0
+  let expectedHpDamage = 0
+  let blockedDamage = 0
+  let piercing = false
+
+  const maybeTriggerPhase2 = () => {
+    if (
+      simHp > 0 &&
+      target.templateId === 'singularity_nexus' &&
+      !simPhase2 &&
+      simHp <= Math.floor(target.maxHp / 2)
+    ) {
+      simPhase2 = true
+      simVirus = simVirus - Math.floor(simVirus * 0.5)
+      simBlock += 28
+    }
+  }
+
+  const simAttackHit = (baseDmg: number, hits: number) => {
+    for (let h = 0; h < hits; h++) {
+      if (simHp <= 0) break
+      const dmg = calculateAttackDamage(baseDmg, p.strength, p.weak, simVuln)
+      totalHits += 1
+      rawTotalDamage += dmg
+      const absorbed = Math.min(simBlock, dmg)
+      simBlock -= absorbed
+      blockedDamage += absorbed
+      const afterBlock = dmg - absorbed
+      const actualHpDmg = Math.min(simHp, afterBlock)
+      expectedHpDamage += actualHpDmg
+      simHp -= actualHpDmg
+      if (simHp > 0 && target.reactiveArmor > 0) {
+        simBlock += target.reactiveArmor
+      }
+      maybeTriggerPhase2()
+    }
+  }
+
+  for (let ex = 0; ex < executions; ex++) {
+    if (simHp <= 0) break
+    switch (def.id) {
+      case 'pulse_strike':
+        simAttackHit(u ? 9 : 6, 1)
+        break
+      case 'armor_breaker':
+        simAttackHit(u ? 10 : 8, 1)
+        if (simHp > 0) simVuln += u ? 3 : 2
+        break
+      case 'swift_thrust':
+        simAttackHit(u ? 6 : 4, 1)
+        break
+      case 'pulse_burst':
+        simAttackHit(3, u ? 4 : 3)
+        break
+      case 'echo_blade': {
+        const base = (u ? 6 : 5) + p.cardsPlayedThisTurn * (u ? 6 : 4)
+        simAttackHit(base, 1)
+        break
+      }
+      case 'blade_storm':
+        simAttackHit(5, u ? 3 : 2)
+        break
+      case 'hyper_execution':
+        simAttackHit(u ? 5 : 4, 4)
+        break
+      case 'shield_slam':
+        simPlayerBlock += calculateCardBlock(u ? 4 : 3, p.dexterity)
+        simAttackHit(simPlayerBlock, 1)
+        break
+      case 'corrupt_strike':
+        simAttackHit(u ? 7 : 5, 1)
+        if (simHp > 0) simVirus += (u ? 5 : 3) + bioBonus
+        break
+      case 'kernel_detonate': {
+        piercing = true
+        if (u) {
+          simVirus += 3 + bioBonus
+        }
+        if (simVirus > 0) {
+          const vDmg = simVirus
+          totalHits += 1
+          rawTotalDamage += vDmg
+          const actualHpDmg = Math.min(simHp, vDmg)
+          expectedHpDamage += actualHpDmg
+          simHp -= actualHpDmg
+          maybeTriggerPhase2()
+        }
+        break
+      }
+      default:
+        break
+    }
+  }
+
+  return {
+    executions,
+    totalHits,
+    rawTotalDamage,
+    expectedHpDamage,
+    blockedDamage,
+    piercing,
+    killsTarget: simHp <= 0 && target.hp > 0,
+  }
+}
+
+/** Dynamic live description for a card in hand (reflecting Strength/Dexterity/Weak/Block/Echo/BioAmplifier) */
 export function formatCardLiveDescription(
   card: CardInstance,
   combat?: CombatState | null,
-  targetEnemy?: EnemyState | null
+  targetEnemy?: EnemyState | null,
+  run?: RunState | null
 ): string {
   const def = getCardDef(card.defId)
   if (!combat) {
@@ -1356,6 +1558,7 @@ export function formatCardLiveDescription(
   const vuln = targetEnemy?.vulnerable ?? 0
   const atk = (base: number) => calculateAttackDamage(base, p.strength, p.weak, vuln)
   const blk = (base: number) => calculateCardBlock(base, p.dexterity)
+  const bioBonus = run ? (hasRelic(run, 'bio_amplifier') ? 1 : 0) : (p.bioAmplifierBonus ?? 0)
   const u = card.upgraded
 
   switch (def.id) {
@@ -1368,11 +1571,13 @@ export function formatCardLiveDescription(
     case 'overclock_warmup':
       return `${u ? '固有。' : ''}获得 ${blk(u ? 4 : 2)} 点护甲，抽 1 张牌。`
     case 'swift_thrust':
-      return `造成 ${atk(u ? 6 : 4)} 点伤害。若本回合已打出 ≥${u ? 2 : 3} 张牌（当前 ${p.cardsPlayedThisTurn}），抽 1 张牌。`
+      return `造成 ${atk(u ? 6 : 4)} 点伤害。若本回合已打出 ≥${u ? 2 : 3} 张牌（当前 ${p.cardsPlayedThisTurn}），抽 1 张牌（已触发 ${p.swiftThrustDrawsThisTurn ?? 0}/3）。`
     case 'pulse_burst':
       return `造成 ${atk(3)}×${u ? 4 : 3} 点伤害。`
     case 'tactical_slide':
       return `获得 ${blk(u ? 9 : 6)} 点护甲，抽 2 张牌。`
+    case 'combat_focus':
+      return `弃置 1 张手牌，抽 2 张牌，本回合获得 +${u ? 4 : 2} 临时超频（抽牌 ${p.combatFocusDrawsThisTurn ?? 0}/3）。`
     case 'echo_blade': {
       const bonus = p.cardsPlayedThisTurn * (u ? 6 : 4)
       const base = (u ? 6 : 5) + bonus
@@ -1383,26 +1588,44 @@ export function formatCardLiveDescription(
     case 'hyper_execution':
       return `造成 ${atk(u ? 5 : 4)}×4 点伤害；若目标易伤，回复 ${u ? 2 : 1} 算力。`
     case 'iron_bastion': {
-      const triggered = p.attacksPlayedThisTurn > 0
-      const baseB = blk(u ? 11 : 8)
-      const extraB = u ? 5 : 4
+      const triggered = p.block > 0 || p.skillsPlayedThisTurn > 0
+      const baseVal = u ? 11 : 8
+      const extraVal = u ? 5 : 4
       return triggered
-        ? `获得 ${baseB + extraB} 点护甲（已触发攻击联动！）。`
-        : `获得 ${baseB} 点护甲；本回合打出攻击牌后额外 +${extraB} 甲。`
+        ? `获得 ${blk(baseVal + extraVal)} 点护甲（已触发铁壁联动！）。`
+        : `获得 ${blk(baseVal)} 点护甲；已有护甲或本回合打出过技能牌时额外 +${extraVal} 甲。`
     }
-    case 'shield_slam':
-      return `造成 ${atk(p.block)} 点伤害（等同当前护甲 ${p.block}）。`
+    case 'shield_slam': {
+      const addedBlock = blk(u ? 4 : 3)
+      const totalBlock = p.block + addedBlock
+      return `先获得 ${addedBlock} 点护甲，再造成 ${atk(totalBlock)} 点伤害（总护甲 ${totalBlock}）。`
+    }
     case 'furnace_recycle':
-      return `获得 ${blk(u ? 13 : 9)} 点护甲，消耗 1 张手牌；若为状态牌抽 ${u ? 2 : 1} 牌并 +1 算力。`
+      return `获得 ${blk(u ? 13 : 9)} 点护甲，消耗 1 张手牌并抽 1 牌；若为状态牌额外 +1 算力${u ? '并再抽 1 牌' : ''}。`
+    case 'pulse_thorns':
+      return `能力：获得 ${u ? 5 : 3} 点荆棘反伤与 ${blk(u ? 6 : 4)} 点护甲。`
     case 'orbital_aegis':
       return `${u ? '消耗、保留。' : '消耗。'}获得 ${blk(u ? 32 : 24)} 点护甲，抽 ${u ? 2 : 1} 张牌。`
+    case 'trojan_inject':
+      return `保留。施加 ${(u ? 7 : 5) + bioBonus} 层病毒。`
     case 'corrupt_strike':
-      return `造成 ${atk(u ? 7 : 5)} 点伤害，施加 ${u ? 5 : 3} 层病毒。`
+      return `造成 ${atk(u ? 7 : 5)} 点伤害，施加 ${(u ? 5 : 3) + bioBonus} 层病毒。`
     case 'firewall_blur':
-      return `获得 ${blk(u ? 10 : 7)} 点护甲，全体敌人施加 ${u ? 2 : 1} 虚弱与 ${u ? 3 : 2} 病毒。`
+      return `获得 ${blk(u ? 7 : 5)} 点护甲，全体敌人施加 ${u ? 2 : 1} 虚弱与 ${(u ? 3 : 2) + bioBonus} 病毒。`
+    case 'bouncing_worm':
+      return `随机弹射 ${u ? 4 : 3} 次，每次对随机敌人施加 ${3 + bioBonus} 层病毒。`
+    case 'neural_paralysis':
+      return `消耗。全体敌人施加 2 层虚弱与 ${(u ? 6 : 4) + bioBonus} 层病毒，且敌方本回合力量 -${u ? 4 : 2}。`
+    case 'malicious_catalyst':
+      if (targetEnemy) {
+        const mult = u ? 3 : 2
+        return `消耗。将目标病毒从 ${targetEnemy.virus} 层变为 ${targetEnemy.virus * mult} 层（×${mult}）。`
+      }
+      return u ? def.upgradedDesc : def.baseDesc
     case 'kernel_detonate': {
-      const previewVirus = (targetEnemy?.virus ?? 0) + (u ? 3 : 0)
-      return `${u ? '保留。先施加 3 层病毒，再' : '立即'}结算 ${previewVirus} 点穿甲病毒伤；击杀回 2 算力。`
+      const addedVirus = u ? 3 + bioBonus : 0
+      const previewVirus = (targetEnemy?.virus ?? 0) + addedVirus
+      return `${u ? `保留。先施加 ${addedVirus} 层病毒，再` : '立即'}结算 ${previewVirus} 点穿甲病毒伤；击杀回 2 算力。`
     }
     default:
       return u ? def.upgradedDesc : def.baseDesc
@@ -1495,11 +1718,11 @@ const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     id: 'ironclad_core',
     name: '铁甲主脑',
     role: '第一幕主脑 Boss',
-    maxHp: 112,
+    maxHp: 96,
     isBoss: true,
-    reactiveArmor: 2,
+    reactiveArmor: 1,
     pattern: [
-      { kind: 'mixed', label: '堡垒协议', block: 14, strengthGain: 1 },
+      { kind: 'mixed', label: '堡垒协议', block: 10, strengthGain: 1 },
       { kind: 'mixed', label: '重装碾压', damage: 14, applyVulnerable: 1 },
       { kind: 'multi_attack', label: '双臂重锤', damage: 7, hits: 2 },
       { kind: 'mixed', label: '铁幕冲锋', damage: 10, block: 10 },
@@ -1533,9 +1756,9 @@ const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     id: 'jammer_unit',
     name: '高压干扰器',
     role: '电子战核心',
-    maxHp: 56,
+    maxHp: 68,
     pattern: [
-      { kind: 'debuff', label: '噪声洪流', addDazed: 2, block: 10 },
+      { kind: 'mixed', label: '噪声洪流', damage: 8, addDazed: 2, block: 10 },
       { kind: 'mixed', label: '过载电击', damage: 14, addBurn: 1 },
       { kind: 'multi_attack', label: '频段轰炸', damage: 7, hits: 2 },
     ],
@@ -1577,13 +1800,13 @@ const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     id: 'firewall_arbiter',
     name: '防火墙仲裁者',
     role: '第二幕主脑 Boss',
-    maxHp: 165,
+    maxHp: 185,
     isBoss: true,
     pattern: [
       { kind: 'debuff', label: '协议封锁', addDazed: 2, block: 14 },
-      { kind: 'mixed', label: '仲裁射线', damage: 18, applyWeak: 1 },
+      { kind: 'mixed', label: '仲裁射线', damage: 20, applyWeak: 1 },
       { kind: 'mixed', label: '过载洪峰', damage: 8, hits: 2, addBurn: 1 },
-      { kind: 'mixed', label: '权限升级', block: 16, strengthGain: 2 },
+      { kind: 'mixed', label: '权限升级', block: 16, strengthGain: 3 },
     ],
   },
 
@@ -1614,9 +1837,9 @@ const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     id: 'runaway_core',
     name: '失控核心体',
     role: '高能畸变',
-    maxHp: 88,
+    maxHp: 108,
     pattern: [
-      { kind: 'mixed', label: '热核喷发', damage: 15, addBurn: 1 },
+      { kind: 'mixed', label: '热核喷发', damage: 18, addBurn: 1 },
       { kind: 'buff', label: '失控加速', strengthGain: 3, block: 12 },
       { kind: 'attack', label: '坍缩冲击', damage: 22 },
     ],
@@ -1649,7 +1872,7 @@ const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     id: 'singularity_nexus',
     name: '终局奇点核心',
     role: '终幕主脑 Boss',
-    maxHp: 220,
+    maxHp: 260,
     isBoss: true,
     pattern: [
       { kind: 'mixed', label: '奇点脉冲', damage: 10, hits: 2, addDazed: 1 },
@@ -1943,6 +2166,28 @@ function drawCardsInCombat(
   }
 }
 
+/** Apply exhaust hook HP changes & exhausted counter safely to RunState (never revives a dead player) */
+function applyExhaustResultToRun(
+  run: RunState,
+  exRes: { exhaustedDelta: number; playerHpLoss: number; healPlayer: number }
+): RunState {
+  let hp = run.hp
+  if (exRes.playerHpLoss > 0) {
+    hp = Math.max(0, hp - exRes.playerHpLoss)
+  }
+  if (hp > 0 && exRes.healPlayer > 0) {
+    hp = Math.min(run.maxHp, hp + exRes.healPlayer)
+  }
+  return {
+    ...run,
+    hp,
+    stats: {
+      ...run.stats,
+      cardsExhaustedTotal: run.stats.cardsExhaustedTotal + exRes.exhaustedDelta,
+    },
+  }
+}
+
 /** Exhaust a specific card instance, triggering Ash Protocol & Ember Core hooks */
 function resolveExhaustHooks(
   run: RunState,
@@ -1950,9 +2195,16 @@ function resolveExhaustHooks(
   card: CardInstance,
   rngState: number,
   suppressDraw = false
-): { combat: CombatState; rngState: number; exhaustedDelta: number; playerHpLoss: number } {
+): {
+  combat: CombatState
+  rngState: number
+  exhaustedDelta: number
+  playerHpLoss: number
+  healPlayer: number
+} {
   let rng = rngState
   let playerHpLoss = 0
+  let healPlayer = 0
   let nextCombat: CombatState = {
     ...combat,
     exhaustPile: [...combat.exhaustPile, { ...card, turnCostDelta: 0 }],
@@ -1977,6 +2229,7 @@ function resolveExhaustHooks(
       nextCombat = res.combat
       rng = res.rngState
       playerHpLoss += res.playerHpLoss
+      healPlayer += res.healPlayer
     }
     nextCombat = appendLog(nextCombat, `灰烬协议触发：+${blk} 护甲，随机敌人受 ${dmg} 伤害`, 'buff')
   }
@@ -1995,7 +2248,7 @@ function resolveExhaustHooks(
     rng = drawnRes.rngState
   }
 
-  return { combat: nextCombat, rngState: rng, exhaustedDelta: 1, playerHpLoss }
+  return { combat: nextCombat, rngState: rng, exhaustedDelta: 1, playerHpLoss, healPlayer }
 }
 
 /** Apply damage to a single enemy (respecting block unless piercing), handling Reactive Armor, Phase 2, Venom Funnel & Vampiric Siphon */
@@ -2073,18 +2326,20 @@ function applyDirectDamageToEnemy(
     nextCombat = appendLog(nextCombat, `${target.name} 荆棘反弹 ${target.thorns} 点伤害`, 'danger')
   }
 
-  // Final Boss Phase 2 shift at <= 50% HP
+  // Final Boss Phase 2 shift at <= 50% HP: cleanse 50% virus, gain +28 block & +3 strength
   if (
     !killed &&
     updatedEnemy.templateId === 'singularity_nexus' &&
     !updatedEnemy.phase2Triggered &&
     updatedEnemy.hp <= Math.floor(updatedEnemy.maxHp / 2)
   ) {
+    const cleansedVirus = Math.floor(updatedEnemy.virus * 0.5)
     updatedEnemy = {
       ...updatedEnemy,
       phase2Triggered: true,
-      block: updatedEnemy.block + 20,
-      strength: updatedEnemy.strength + 2,
+      virus: updatedEnemy.virus - cleansedVirus,
+      block: updatedEnemy.block + 28,
+      strength: updatedEnemy.strength + 3,
     }
     nextCombat = {
       ...nextCombat,
@@ -2092,10 +2347,12 @@ function applyDirectDamageToEnemy(
     }
     nextCombat = appendLog(
       nextCombat,
-      '警告：终局奇点核心进入二阶段！获得 +20 护甲与 +2 超频！',
+      `警告：终局奇点核心进入二阶段！${cleansedVirus > 0 ? `净化 ${cleansedVirus} 层病毒，` : ''}获得 +28 护甲与 +3 超频！`,
       'danger'
     )
   }
+
+  const playerAliveAfterRetaliation = run.hp - playerHpLoss > 0
 
   if (killed) {
     nextCombat = appendLog(nextCombat, `${target.name} 已被击毁！`, 'damage')
@@ -2121,8 +2378,12 @@ function applyDirectDamageToEnemy(
       }
     }
 
-    // Vampiric Siphon relic: first kill per combat heals 5 HP and grants +1 energy
-    if (hasRelic(run, 'vampiric_siphon') && !nextCombat.player.firstKillSiphonUsed) {
+    // Vampiric Siphon relic: first kill per combat heals 5 HP and grants +1 energy (only if player is still alive!)
+    if (
+      playerAliveAfterRetaliation &&
+      hasRelic(run, 'vampiric_siphon') &&
+      !nextCombat.player.firstKillSiphonUsed
+    ) {
       healPlayer = 5
       nextCombat = {
         ...nextCombat,
@@ -2259,6 +2520,9 @@ export function startCombatEncounter(
       firstTwoCostUsedThisTurn: false,
       firstKillSiphonUsed: false,
       damageTakenInCombat: 0,
+      swiftThrustDrawsThisTurn: 0,
+      combatFocusDrawsThisTurn: 0,
+      bioAmplifierBonus: hasRelic(run, 'bio_amplifier') ? 1 : 0,
     },
     drawPile,
     hand: [],
@@ -2521,6 +2785,7 @@ function executeCardEffectOnce(
 
   const dealHit = (enemyUid: string, baseDmg: number, hits = 1) => {
     for (let h = 0; h < hits; h++) {
+      if (nextRun.hp <= 0) break
       const target = nextCombat.enemies.find((e) => e.uid === enemyUid && e.hp > 0)
       if (!target) break
       const dmg = calculateAttackDamage(
@@ -2534,6 +2799,10 @@ function executeCardEffectOnce(
       rng = res.rngState
       if (res.playerHpLoss > 0) {
         nextRun = { ...nextRun, hp: Math.max(0, nextRun.hp - res.playerHpLoss) }
+      }
+      if (nextRun.hp <= 0) {
+        nextRun = { ...nextRun, hp: 0 }
+        break
       }
       if (res.healPlayer > 0) {
         nextRun = { ...nextRun, hp: Math.min(nextRun.maxHp, nextRun.hp + res.healPlayer) }
@@ -2591,9 +2860,18 @@ function executeCardEffectOnce(
     case 'swift_thrust': {
       const eid = resolveEnemyUid()
       if (eid) dealHit(eid, u ? 6 : 4, 1)
-      // Note: cardsPlayedThisTurn already includes this card; check threshold before or >= threshold
+      if (nextRun.hp <= 0) break
+      // Note: cardsPlayedThisTurn already includes this card; cap combo draw at 3/turn to prevent 0-cost infinite loops
       const priorPlayed = nextCombat.player.cardsPlayedThisTurn - 1
-      if (priorPlayed >= (u ? 2 : 3)) {
+      const drawsUsed = nextCombat.player.swiftThrustDrawsThisTurn ?? 0
+      if (priorPlayed >= (u ? 2 : 3) && drawsUsed < 3) {
+        nextCombat = {
+          ...nextCombat,
+          player: {
+            ...nextCombat.player,
+            swiftThrustDrawsThisTurn: drawsUsed + 1,
+          },
+        }
         drawN(1)
       }
       break
@@ -2609,8 +2887,9 @@ function executeCardEffectOnce(
       break
     }
     case 'combat_focus': {
-      const tempGain = u ? 3 : 2
-      const drawAfter = u ? 3 : 2
+      const tempGain = u ? 4 : 2
+      const drawAfter = 2
+      const focusDrawsUsed = nextCombat.player.combatFocusDrawsThisTurn ?? 0
       if (nextCombat.hand.length === 0) {
         nextCombat = {
           ...nextCombat,
@@ -2618,9 +2897,12 @@ function executeCardEffectOnce(
             ...nextCombat.player,
             strength: nextCombat.player.strength + tempGain,
             tempStrength: nextCombat.player.tempStrength + tempGain,
+            combatFocusDrawsThisTurn: focusDrawsUsed < 3 ? focusDrawsUsed + 1 : focusDrawsUsed,
           },
         }
-        drawN(drawAfter)
+        if (focusDrawsUsed < 3) {
+          drawN(drawAfter)
+        }
       } else if (nextCombat.hand.length === 1) {
         const discarded = nextCombat.hand[0]
         nextCombat = {
@@ -2631,9 +2913,12 @@ function executeCardEffectOnce(
             ...nextCombat.player,
             strength: nextCombat.player.strength + tempGain,
             tempStrength: nextCombat.player.tempStrength + tempGain,
+            combatFocusDrawsThisTurn: focusDrawsUsed < 3 ? focusDrawsUsed + 1 : focusDrawsUsed,
           },
         }
-        drawN(drawAfter)
+        if (focusDrawsUsed < 3) {
+          drawN(drawAfter)
+        }
       } else {
         pendingSelection = {
           kind: 'discard_hand',
@@ -2678,6 +2963,7 @@ function executeCardEffectOnce(
     case 'blade_storm': {
       const hits = u ? 3 : 2
       for (const e of [...nextCombat.enemies]) {
+        if (nextRun.hp <= 0) break
         if (e.hp > 0) dealHit(e.uid, 5, hits)
       }
       break
@@ -2697,7 +2983,7 @@ function executeCardEffectOnce(
         const targetBefore = nextCombat.enemies.find((e) => e.uid === eid)
         const wasVuln = Boolean(targetBefore && targetBefore.vulnerable > 0)
         dealHit(eid, u ? 5 : 4, 4)
-        if (wasVuln) {
+        if (nextRun.hp > 0 && wasVuln) {
           const refund = u ? 2 : 1
           nextCombat = {
             ...nextCombat,
@@ -2710,11 +2996,14 @@ function executeCardEffectOnce(
     }
     case 'iron_bastion': {
       const base = u ? 11 : 8
-      const bonus = nextCombat.player.attacksPlayedThisTurn > 0 ? (u ? 5 : 4) : 0
+      // skillsPlayedThisTurn already includes this card; check prior skills or existing block
+      const priorSkillsPlayed = Math.max(0, nextCombat.player.skillsPlayedThisTurn - 1)
+      const bonus = nextCombat.player.block > 0 || priorSkillsPlayed > 0 ? (u ? 5 : 4) : 0
       gainBlock(base + bonus)
       break
     }
     case 'shield_slam': {
+      gainBlock(u ? 4 : 3)
       const eid = resolveEnemyUid()
       if (eid) {
         dealHit(eid, nextCombat.player.block, 1)
@@ -2723,26 +3012,30 @@ function executeCardEffectOnce(
     }
     case 'furnace_recycle': {
       gainBlock(u ? 13 : 9)
-      const bonusDraw = u ? 2 : 1
+      const bonusDrawOnStatus = u ? 1 : 0
       if (nextCombat.hand.length === 1) {
         const chosen = nextCombat.hand[0]
         nextCombat = { ...nextCombat, hand: [] }
         const exRes = resolveExhaustHooks(nextRun, nextCombat, chosen, rng)
         nextCombat = exRes.combat
         rng = exRes.rngState
-        nextRun = {
-          ...nextRun,
-          stats: {
-            ...nextRun.stats,
-            cardsExhaustedTotal: nextRun.stats.cardsExhaustedTotal + exRes.exhaustedDelta,
-          },
-        }
-        if (getCardDef(chosen.defId).type === 'status') {
-          nextCombat = {
-            ...nextCombat,
-            player: { ...nextCombat.player, energy: nextCombat.player.energy + 1 },
+        nextRun = applyExhaustResultToRun(nextRun, exRes)
+        if (nextRun.hp > 0 && !nextCombat.enemies.every((e) => e.hp <= 0)) {
+          drawN(1)
+          if (getCardDef(chosen.defId).type === 'status') {
+            nextCombat = {
+              ...nextCombat,
+              player: { ...nextCombat.player, energy: nextCombat.player.energy + 1 },
+            }
+            if (bonusDrawOnStatus > 0) {
+              drawN(bonusDrawOnStatus)
+            }
+            nextCombat = appendLog(
+              nextCombat,
+              `熔炉回收销毁状态牌「${getCardDef(chosen.defId).name}」，化废为宝！`,
+              'buff'
+            )
           }
-          drawN(bonusDraw)
         }
       } else if (nextCombat.hand.length > 1) {
         pendingSelection = {
@@ -2750,15 +3043,16 @@ function executeCardEffectOnce(
           sourceCardUid: card.uid,
           sourceDefId: def.id,
           sourceUpgraded: u,
-          bonusDrawOnStatus: bonusDraw,
+          baseDrawOnExhaust: 1,
+          bonusDrawOnStatus,
           bonusEnergyOnStatus: 1,
         }
       }
       break
     }
     case 'pulse_thorns': {
-      const tGain = u ? 6 : 4
-      gainBlock(u ? 8 : 4)
+      const tGain = u ? 5 : 3
+      gainBlock(u ? 6 : 4)
       nextCombat = {
         ...nextCombat,
         player: { ...nextCombat.player, thorns: nextCombat.player.thorns + tGain },
@@ -2836,7 +3130,7 @@ function executeCardEffectOnce(
       break
     }
     case 'firewall_blur': {
-      gainBlock(u ? 10 : 7)
+      gainBlock(u ? 7 : 5)
       const wk = u ? 2 : 1
       const vr = u ? 3 : 2
       for (const e of nextCombat.enemies) {
@@ -2890,7 +3184,7 @@ function executeCardEffectOnce(
       break
     }
     case 'latent_plague': {
-      const stacks = u ? 5 : 3
+      const stacks = u ? 3 : 2
       nextCombat = {
         ...nextCombat,
         player: {
@@ -2934,7 +3228,7 @@ function executeCardEffectOnce(
           const res = applyDirectDamageToEnemy(nextRun, nextCombat, eid, vDmg, false, rng, true)
           nextCombat = res.combat
           rng = res.rngState
-          if (res.healPlayer > 0) {
+          if (nextRun.hp > 0 && res.healPlayer > 0) {
             nextRun = { ...nextRun, hp: Math.min(nextRun.maxHp, nextRun.hp + res.healPlayer) }
           }
           if (vDmg > nextRun.stats.maxSingleHit) {
@@ -2971,14 +3265,31 @@ function executeCardEffectOnce(
     case 'precision_seek': {
       if (nextCombat.drawPile.length === 1) {
         const picked = nextCombat.drawPile[0]
-        const moved: CardInstance = u
-          ? { ...picked, turnCostDelta: (picked.turnCostDelta ?? 0) - 1 }
-          : picked
-        nextCombat = {
-          ...nextCombat,
-          drawPile: [],
-          hand:
-            nextCombat.hand.length < MAX_HAND_SIZE ? [...nextCombat.hand, moved] : nextCombat.hand,
+        if (nextCombat.hand.length < MAX_HAND_SIZE) {
+          const moved: CardInstance = u
+            ? { ...picked, turnCostDelta: (picked.turnCostDelta ?? 0) - 1 }
+            : picked
+          nextCombat = {
+            ...nextCombat,
+            drawPile: [],
+            hand: [...nextCombat.hand, moved],
+          }
+          nextCombat = appendLog(
+            nextCombat,
+            `精密检索：将「${getCardDef(picked.defId).name}」置入手牌`,
+            'buff'
+          )
+        } else {
+          nextCombat = {
+            ...nextCombat,
+            drawPile: [],
+            discardPile: [...nextCombat.discardPile, { ...picked, turnCostDelta: 0 }],
+          }
+          nextCombat = appendLog(
+            nextCombat,
+            `手牌已满，检索卡牌「${getCardDef(picked.defId).name}」已置入弃牌堆`,
+            'info'
+          )
         }
       } else if (nextCombat.drawPile.length > 1) {
         pendingSelection = {
@@ -2994,13 +3305,14 @@ function executeCardEffectOnce(
     case 'compute_overload': {
       const hpCost = u ? 2 : 3
       const nextHp = Math.max(1, nextRun.hp - hpCost)
+      const actualLoss = Math.max(0, nextRun.hp - nextHp)
       nextRun = { ...nextRun, hp: nextHp }
       nextCombat = {
         ...nextCombat,
         player: {
           ...nextCombat.player,
           energy: nextCombat.player.energy + 2,
-          damageTakenInCombat: nextCombat.player.damageTakenInCombat + hpCost,
+          damageTakenInCombat: nextCombat.player.damageTakenInCombat + actualLoss,
         },
       }
       drawN(u ? 3 : 2)
@@ -3014,7 +3326,11 @@ function executeCardEffectOnce(
         ...nextCombat,
         discardPile: [...nextCombat.discardPile, burn],
       }
-      nextCombat = appendLog(nextCombat, `算力过载：-${hpCost} HP，+2 算力并塞入 1 张过载`, 'buff')
+      nextCombat = appendLog(
+        nextCombat,
+        `算力过载：-${actualLoss} HP，+2 算力并塞入 1 张过载`,
+        'buff'
+      )
       break
     }
   }
@@ -3022,105 +3338,40 @@ function executeCardEffectOnce(
   return { run: nextRun, combat: nextCombat, rngState: rng, pendingSelection }
 }
 
-export function playCard(
+function hasValidPendingCandidates(combat: CombatState, sel: PendingSelection): boolean {
+  if (sel.kind === 'seek_draw') return combat.drawPile.length > 0
+  return combat.hand.length > 0
+}
+
+/** Complete card placement (power/exhaust/discard) and post-play hooks once all executions & selections finish */
+function finalizePlayedCard(
   run: RunState,
-  cardUid: string,
-  targetEnemyUid: string | null = null
-): RunState {
-  if (run.phase !== 'combat' || !run.combat) return run
-  const combat = run.combat
-  if (combat.resolved !== 'ongoing' || combat.pendingSelection !== null) return run
-
-  const cardIdx = combat.hand.findIndex((c) => c.uid === cardUid)
-  if (cardIdx === -1) return run
-  const card = combat.hand[cardIdx]
-  if (!isCardPlayable(card, combat)) return run
-
-  const def = getCardDef(card.defId)
-  const cost = getEffectiveCardCost(card)
-  let rng = run.rngState
-
-  // Determine how many times this card executes (Holo Mirror / Dual Coprocessor)
-  let executions = 1
-  let nextDoubleCharges = combat.player.doublePlayCharges
-  let nextFirstTwoCostUsed = combat.player.firstTwoCostUsedThisTurn
-
-  if ((def.type === 'attack' || def.type === 'skill') && nextDoubleCharges > 0) {
-    executions += 1
-    nextDoubleCharges -= 1
-  }
-  if (
-    hasRelic(run, 'dual_coprocessor') &&
-    cost >= 2 &&
-    !nextFirstTwoCostUsed &&
-    def.type !== 'status'
-  ) {
-    executions += 1
-    nextFirstTwoCostUsed = true
-  }
-
-  // Remove card from hand & deduct energy
-  const remainingHand = combat.hand.filter((_, i) => i !== cardIdx)
-  const cardsPlayedThisTurn = combat.player.cardsPlayedThisTurn + 1
-  const attacksPlayedThisTurn =
-    combat.player.attacksPlayedThisTurn + (def.type === 'attack' ? 1 : 0)
-  const skillsPlayedThisTurn = combat.player.skillsPlayedThisTurn + (def.type === 'skill' ? 1 : 0)
-
-  let nextCombat: CombatState = {
-    ...combat,
-    hand: remainingHand,
-    player: {
-      ...combat.player,
-      energy: combat.player.energy - cost,
-      doublePlayCharges: nextDoubleCharges,
-      firstTwoCostUsedThisTurn: nextFirstTwoCostUsed,
-      cardsPlayedThisTurn,
-      attacksPlayedThisTurn,
-      skillsPlayedThisTurn,
-    },
-  }
-  let nextRun: RunState = {
-    ...run,
-    stats: {
-      ...run.stats,
-      cardsPlayedTotal: run.stats.cardsPlayedTotal + 1,
-    },
-  }
-
-  // Execute card effect (1 or more times)
-  let pendingSelection: PendingSelection | null = null
-  for (let ex = 0; ex < executions; ex++) {
-    if (nextCombat.enemies.every((e) => e.hp <= 0)) break
-    const res = executeCardEffectOnce(nextRun, nextCombat, card, targetEnemyUid, rng)
-    nextRun = res.run
-    nextCombat = res.combat
-    rng = res.rngState
-    if (res.pendingSelection) {
-      pendingSelection = res.pendingSelection
-      break
-    }
-  }
+  combat: CombatState,
+  cleanCard: CardInstance,
+  rngState: number
+): { run: RunState; combat: CombatState; rngState: number } {
+  let nextRun = run
+  let nextCombat = combat
+  let rng = rngState
+  const def = getCardDef(cleanCard.defId)
 
   // Card destination: Power disappears into play, Exhaust goes to exhaustPile, else discardPile
-  const cleanCard: CardInstance = { ...card, turnCostDelta: 0 }
   if (def.type === 'power') {
     // Powers stay active in combat and do not return to discard
-  } else if (isCardExhaust(card)) {
+  } else if (isCardExhaust(cleanCard)) {
     const exRes = resolveExhaustHooks(nextRun, nextCombat, cleanCard, rng)
     nextCombat = exRes.combat
     rng = exRes.rngState
-    nextRun = {
-      ...nextRun,
-      stats: {
-        ...nextRun.stats,
-        cardsExhaustedTotal: nextRun.stats.cardsExhaustedTotal + exRes.exhaustedDelta,
-      },
-    }
+    nextRun = applyExhaustResultToRun(nextRun, exRes)
   } else {
     nextCombat = {
       ...nextCombat,
       discardPile: [...nextCombat.discardPile, cleanCard],
     }
+  }
+
+  if (nextRun.hp <= 0 || nextCombat.enemies.every((e) => e.hp <= 0)) {
+    return { run: nextRun, combat: nextCombat, rngState: rng }
   }
 
   // Post-play hooks: Overclock Loop (every 4 cards)
@@ -3185,25 +3436,26 @@ export function playCard(
     }
   }
 
-  // Neural Tuner relic (every 5 skills -> 7 piercing damage to all enemies)
+  // Neural Tuner relic (every 6 skills -> 5 piercing damage to all enemies)
   if (def.type === 'skill' && hasRelic(nextRun, 'neural_tuner')) {
     const nextCount = nextCombat.player.tunerCounter + 1
-    if (nextCount >= 5) {
+    if (nextCount >= 6) {
       nextCombat = {
         ...nextCombat,
         player: { ...nextCombat.player, tunerCounter: 0 },
       }
       for (const e of [...nextCombat.enemies]) {
+        if (nextRun.hp <= 0) break
         if (e.hp > 0) {
-          const res = applyDirectDamageToEnemy(nextRun, nextCombat, e.uid, 7, false, rng, true)
+          const res = applyDirectDamageToEnemy(nextRun, nextCombat, e.uid, 5, false, rng, true)
           nextCombat = res.combat
           rng = res.rngState
-          if (res.healPlayer > 0) {
+          if (nextRun.hp > 0 && res.healPlayer > 0) {
             nextRun = { ...nextRun, hp: Math.min(nextRun.maxHp, nextRun.hp + res.healPlayer) }
           }
         }
       }
-      nextCombat = appendLog(nextCombat, '神经调谐器触发：全体敌人受 7 点穿透伤害！', 'damage')
+      nextCombat = appendLog(nextCombat, '神经调谐器触发：全体敌人受 5 点穿透伤害！', 'damage')
     } else {
       nextCombat = {
         ...nextCombat,
@@ -3212,11 +3464,114 @@ export function playCard(
     }
   }
 
-  if (pendingSelection && !nextCombat.enemies.every((e) => e.hp <= 0)) {
-    nextCombat = { ...nextCombat, pendingSelection }
+  return { run: nextRun, combat: nextCombat, rngState: rng }
+}
+
+export function playCard(
+  run: RunState,
+  cardUid: string,
+  targetEnemyUid: string | null = null
+): RunState {
+  if (run.phase !== 'combat' || !run.combat) return run
+  const combat = run.combat
+  if (combat.resolved !== 'ongoing' || combat.pendingSelection !== null) return run
+
+  const cardIdx = combat.hand.findIndex((c) => c.uid === cardUid)
+  if (cardIdx === -1) return run
+  const card = combat.hand[cardIdx]
+  if (!isCardPlayable(card, combat)) return run
+
+  const def = getCardDef(card.defId)
+  const cost = getEffectiveCardCost(card)
+  let rng = run.rngState
+
+  // Determine how many times this card executes (Holo Mirror / Dual Coprocessor)
+  let executions = 1
+  let nextDoubleCharges = combat.player.doublePlayCharges
+  let nextFirstTwoCostUsed = combat.player.firstTwoCostUsedThisTurn
+
+  if ((def.type === 'attack' || def.type === 'skill') && nextDoubleCharges > 0) {
+    executions += 1
+    nextDoubleCharges -= 1
+  }
+  if (
+    hasRelic(run, 'dual_coprocessor') &&
+    !nextFirstTwoCostUsed &&
+    isDualCoprocessorEligible(card)
+  ) {
+    executions += 1
+    nextFirstTwoCostUsed = true
   }
 
-  nextRun = { ...nextRun, rngState: rng }
+  // Remove card from hand & deduct energy
+  const remainingHand = combat.hand.filter((_, i) => i !== cardIdx)
+  const cardsPlayedThisTurn = combat.player.cardsPlayedThisTurn + 1
+  const attacksPlayedThisTurn =
+    combat.player.attacksPlayedThisTurn + (def.type === 'attack' ? 1 : 0)
+  const skillsPlayedThisTurn = combat.player.skillsPlayedThisTurn + (def.type === 'skill' ? 1 : 0)
+
+  let nextCombat: CombatState = {
+    ...combat,
+    hand: remainingHand,
+    player: {
+      ...combat.player,
+      energy: combat.player.energy - cost,
+      doublePlayCharges: nextDoubleCharges,
+      firstTwoCostUsedThisTurn: nextFirstTwoCostUsed,
+      cardsPlayedThisTurn,
+      attacksPlayedThisTurn,
+      skillsPlayedThisTurn,
+    },
+  }
+  let nextRun: RunState = {
+    ...run,
+    stats: {
+      ...run.stats,
+      cardsPlayedTotal: run.stats.cardsPlayedTotal + 1,
+    },
+  }
+
+  const cleanCard: CardInstance = { ...card, turnCostDelta: 0 }
+
+  // Execute card effect (1 or more times)
+  let pendingSelection: PendingSelection | null = null
+  for (let ex = 0; ex < executions; ex++) {
+    if (nextRun.hp <= 0 || nextCombat.enemies.every((e) => e.hp <= 0)) break
+    const res = executeCardEffectOnce(nextRun, nextCombat, card, targetEnemyUid, rng)
+    nextRun = res.run
+    nextCombat = res.combat
+    rng = res.rngState
+    if (res.pendingSelection) {
+      if (hasValidPendingCandidates(nextCombat, res.pendingSelection)) {
+        pendingSelection = {
+          ...res.pendingSelection,
+          remainingExecutions: executions - 1 - ex,
+          targetEnemyUid,
+          sourceCard: cleanCard,
+          postPlayPending: true,
+        }
+        break
+      }
+    }
+  }
+
+  // If a valid selection is pending and combat is still ongoing, suspend BEFORE post-play draw hooks
+  // so Ember Core / Overclock Loop cannot drain drawPile out from under seek_draw!
+  if (
+    pendingSelection &&
+    nextRun.hp > 0 &&
+    !nextCombat.enemies.every((e) => e.hp <= 0) &&
+    hasValidPendingCandidates(nextCombat, pendingSelection)
+  ) {
+    nextCombat = { ...nextCombat, pendingSelection }
+    nextRun = { ...nextRun, rngState: rng }
+    return checkCombatResolution(nextRun, nextCombat)
+  }
+
+  // Otherwise finalize card placement and post-play hooks immediately
+  const fin = finalizePlayedCard(nextRun, nextCombat, cleanCard, rng)
+  nextRun = { ...fin.run, rngState: fin.rngState }
+  nextCombat = { ...fin.combat, pendingSelection: null }
   return checkCombatResolution(nextRun, nextCombat)
 }
 
@@ -3230,6 +3585,17 @@ export function resolvePendingCardSelection(run: RunState, chosenCardUid: string
   let nextRun = run
   let nextCombat: CombatState = { ...combat, pendingSelection: null }
 
+  // Defensive safeguard: if candidate pool is already empty, clear pendingSelection cleanly and finalize
+  if (!hasValidPendingCandidates(nextCombat, sel)) {
+    if (sel.postPlayPending && sel.sourceCard) {
+      const fin = finalizePlayedCard(nextRun, nextCombat, sel.sourceCard, rng)
+      nextRun = fin.run
+      nextCombat = fin.combat
+      rng = fin.rngState
+    }
+    return checkCombatResolution({ ...nextRun, rngState: rng }, nextCombat)
+  }
+
   if (sel.kind === 'exhaust_hand') {
     const idx = nextCombat.hand.findIndex((c) => c.uid === chosenCardUid)
     if (idx === -1) return run
@@ -3241,39 +3607,43 @@ export function resolvePendingCardSelection(run: RunState, chosenCardUid: string
     const exRes = resolveExhaustHooks(nextRun, nextCombat, chosen, rng)
     nextCombat = exRes.combat
     rng = exRes.rngState
-    nextRun = {
-      ...nextRun,
-      stats: {
-        ...nextRun.stats,
-        cardsExhaustedTotal: nextRun.stats.cardsExhaustedTotal + exRes.exhaustedDelta,
-      },
-    }
-    if (getCardDef(chosen.defId).type === 'status') {
-      if (sel.bonusEnergyOnStatus) {
-        nextCombat = {
-          ...nextCombat,
-          player: {
-            ...nextCombat.player,
-            energy: nextCombat.player.energy + sel.bonusEnergyOnStatus,
-          },
+    nextRun = applyExhaustResultToRun(nextRun, exRes)
+    if (nextRun.hp > 0 && !nextCombat.enemies.every((e) => e.hp <= 0)) {
+      if (sel.baseDrawOnExhaust) {
+        const baseDraw = drawCardsInCombat(nextCombat, sel.baseDrawOnExhaust, rng)
+        nextCombat = baseDraw.combat
+        rng = baseDraw.rngState
+      }
+      if (getCardDef(chosen.defId).type === 'status') {
+        if (sel.bonusEnergyOnStatus) {
+          nextCombat = {
+            ...nextCombat,
+            player: {
+              ...nextCombat.player,
+              energy: nextCombat.player.energy + sel.bonusEnergyOnStatus,
+            },
+          }
         }
+        if (sel.bonusDrawOnStatus) {
+          const dRes = drawCardsInCombat(nextCombat, sel.bonusDrawOnStatus, rng)
+          nextCombat = dRes.combat
+          rng = dRes.rngState
+        }
+        nextCombat = appendLog(
+          nextCombat,
+          `熔炉回收销毁状态牌「${getCardDef(chosen.defId).name}」，化废为宝！`,
+          'buff'
+        )
       }
-      if (sel.bonusDrawOnStatus) {
-        const dRes = drawCardsInCombat(nextCombat, sel.bonusDrawOnStatus, rng)
-        nextCombat = dRes.combat
-        rng = dRes.rngState
-      }
-      nextCombat = appendLog(
-        nextCombat,
-        `熔炉回收销毁状态牌「${getCardDef(chosen.defId).name}」，化废为宝！`,
-        'buff'
-      )
     }
   } else if (sel.kind === 'discard_hand') {
     const idx = nextCombat.hand.findIndex((c) => c.uid === chosenCardUid)
     if (idx === -1) return run
     const chosen = nextCombat.hand[idx]
     const tempGain = sel.tempStrengthGain ?? 0
+    const isCombatFocus = sel.sourceDefId === 'combat_focus'
+    const focusDrawsUsed = nextCombat.player.combatFocusDrawsThisTurn ?? 0
+    const canDraw = !isCombatFocus || focusDrawsUsed < 3
     nextCombat = {
       ...nextCombat,
       hand: nextCombat.hand.filter((_, i) => i !== idx),
@@ -3282,9 +3652,13 @@ export function resolvePendingCardSelection(run: RunState, chosenCardUid: string
         ...nextCombat.player,
         strength: nextCombat.player.strength + tempGain,
         tempStrength: nextCombat.player.tempStrength + tempGain,
+        combatFocusDrawsThisTurn:
+          isCombatFocus && canDraw
+            ? focusDrawsUsed + 1
+            : nextCombat.player.combatFocusDrawsThisTurn,
       },
     }
-    if (sel.drawAfter) {
+    if (sel.drawAfter && canDraw) {
       const dRes = drawCardsInCombat(nextCombat, sel.drawAfter, rng)
       nextCombat = dRes.combat
       rng = dRes.rngState
@@ -3293,23 +3667,89 @@ export function resolvePendingCardSelection(run: RunState, chosenCardUid: string
     const idx = nextCombat.drawPile.findIndex((c) => c.uid === chosenCardUid)
     if (idx === -1) return run
     const chosen = nextCombat.drawPile[idx]
-    const moved: CardInstance = sel.reduceCostBy
-      ? { ...chosen, turnCostDelta: (chosen.turnCostDelta ?? 0) - sel.reduceCostBy }
-      : chosen
-    nextCombat = {
-      ...nextCombat,
-      drawPile: nextCombat.drawPile.filter((_, i) => i !== idx),
-      hand: nextCombat.hand.length < MAX_HAND_SIZE ? [...nextCombat.hand, moved] : nextCombat.hand,
+    const remainingDrawPile = nextCombat.drawPile.filter((_, i) => i !== idx)
+    if (nextCombat.hand.length < MAX_HAND_SIZE) {
+      const moved: CardInstance = sel.reduceCostBy
+        ? { ...chosen, turnCostDelta: (chosen.turnCostDelta ?? 0) - sel.reduceCostBy }
+        : chosen
+      nextCombat = {
+        ...nextCombat,
+        drawPile: remainingDrawPile,
+        hand: [...nextCombat.hand, moved],
+      }
+      nextCombat = appendLog(
+        nextCombat,
+        `精密检索：将「${getCardDef(chosen.defId).name}」置入手牌`,
+        'buff'
+      )
+    } else {
+      nextCombat = {
+        ...nextCombat,
+        drawPile: remainingDrawPile,
+        discardPile: [...nextCombat.discardPile, { ...chosen, turnCostDelta: 0 }],
+      }
+      nextCombat = appendLog(
+        nextCombat,
+        `手牌已满，检索卡牌「${getCardDef(chosen.defId).name}」已置入弃牌堆`,
+        'info'
+      )
     }
-    nextCombat = appendLog(
-      nextCombat,
-      `精密检索：将「${getCardDef(chosen.defId).name}」置入手牌`,
-      'buff'
-    )
+  }
+
+  // Resume any remaining double-play executions (Holo Mirror / Dual Coprocessor)
+  let nextPending: PendingSelection | null = null
+  const remainingExecutions = sel.remainingExecutions ?? 0
+  if (remainingExecutions > 0 && nextRun.hp > 0 && !nextCombat.enemies.every((e) => e.hp <= 0)) {
+    const sourceCard: CardInstance = sel.sourceCard ?? {
+      uid: sel.sourceCardUid,
+      defId: sel.sourceDefId,
+      upgraded: sel.sourceUpgraded,
+    }
+    for (let rem = remainingExecutions; rem > 0; rem--) {
+      if (nextRun.hp <= 0 || nextCombat.enemies.every((e) => e.hp <= 0)) break
+      const res = executeCardEffectOnce(
+        nextRun,
+        nextCombat,
+        sourceCard,
+        sel.targetEnemyUid ?? null,
+        rng
+      )
+      nextRun = res.run
+      nextCombat = res.combat
+      rng = res.rngState
+      if (res.pendingSelection && hasValidPendingCandidates(nextCombat, res.pendingSelection)) {
+        nextPending = {
+          ...res.pendingSelection,
+          remainingExecutions: rem - 1,
+          targetEnemyUid: sel.targetEnemyUid ?? null,
+          sourceCard: sel.sourceCard,
+          postPlayPending: sel.postPlayPending,
+        }
+        break
+      }
+    }
+  }
+
+  if (
+    nextPending &&
+    nextRun.hp > 0 &&
+    !nextCombat.enemies.every((e) => e.hp <= 0) &&
+    hasValidPendingCandidates(nextCombat, nextPending)
+  ) {
+    nextCombat = { ...nextCombat, pendingSelection: nextPending }
+    return checkCombatResolution({ ...nextRun, rngState: rng }, nextCombat)
+  }
+
+  // All executions & selections for this card are complete: run deferred post-play hooks
+  if (sel.postPlayPending && sel.sourceCard) {
+    const fin = finalizePlayedCard(nextRun, nextCombat, sel.sourceCard, rng)
+    nextRun = fin.run
+    nextCombat = fin.combat
+    rng = fin.rngState
   }
 
   nextRun = { ...nextRun, rngState: rng }
-  return checkCombatResolution(nextRun, nextCombat)
+  return checkCombatResolution(nextRun, { ...nextCombat, pendingSelection: null })
 }
 
 // ==================== Potions (Tactical Patches) ====================
@@ -3414,16 +3854,18 @@ export function endPlayerTurn(run: RunState): RunState {
       } else {
         toDiscard.push({ ...card, turnCostDelta: 0 })
       }
+      if (nextRun.hp <= 0) {
+        nextRun = { ...nextRun, hp: 0 }
+        break
+      }
     } else if (def.id === 'status_dazed') {
       const exRes = resolveExhaustHooks(nextRun, combat, card, rng, true)
       combat = exRes.combat
       rng = exRes.rngState
-      nextRun = {
-        ...nextRun,
-        stats: {
-          ...nextRun.stats,
-          cardsExhaustedTotal: nextRun.stats.cardsExhaustedTotal + exRes.exhaustedDelta,
-        },
+      nextRun = applyExhaustResultToRun(nextRun, exRes)
+      if (nextRun.hp <= 0) {
+        nextRun = { ...nextRun, hp: 0 }
+        break
       }
     } else if (keepAllHand || isCardRetain(card)) {
       keptHand.push({ ...card, turnCostDelta: 0 })
@@ -3442,20 +3884,22 @@ export function endPlayerTurn(run: RunState): RunState {
     return checkCombatResolution({ ...nextRun, rngState: rng }, combat)
   }
 
-  // 3. Remove player's temporary strength & tick down player Vulnerable/Weak
+  // 3. Remove player's temporary strength & tick down player Weak.
+  // Player Vulnerable stays active during the upcoming enemy turn and decays AFTER all enemy actions finish!
+  const vulnDecay = combat.player.vulnerable > 0 ? 1 : 0
   combat = {
     ...combat,
     player: {
       ...combat.player,
       strength: combat.player.strength - combat.player.tempStrength,
       tempStrength: 0,
-      vulnerable: Math.max(0, combat.player.vulnerable - 1),
       weak: Math.max(0, combat.player.weak - 1),
     },
   }
 
   // 4. ENEMY TURN
   for (let i = 0; i < combat.enemies.length; i++) {
+    if (nextRun.hp <= 0) break
     let enemy = combat.enemies[i]
     if (enemy.hp <= 0) continue
 
@@ -3471,7 +3915,7 @@ export function endPlayerTurn(run: RunState): RunState {
       const res = applyDirectDamageToEnemy(nextRun, combat, enemy.uid, vDmg, false, rng, true)
       combat = res.combat
       rng = res.rngState
-      if (res.healPlayer > 0) {
+      if (nextRun.hp > 0 && res.healPlayer > 0) {
         nextRun = { ...nextRun, hp: Math.min(nextRun.maxHp, nextRun.hp + res.healPlayer) }
       }
       combat = appendLog(combat, `${enemy.name} 病毒发作：受 ${vDmg} 点穿甲伤`, 'virus')
@@ -3510,6 +3954,12 @@ export function endPlayerTurn(run: RunState): RunState {
         nextRun = { ...nextRun, hp: dmgRes.newRunHp }
         totalHpLost += dmgRes.hpLoss
 
+        // Stop immediately on lethal damage: dead player cannot trigger Thorns or revive via Vampiric Siphon
+        if (nextRun.hp <= 0) {
+          nextRun = { ...nextRun, hp: 0 }
+          break
+        }
+
         // Player Thorns retaliation!
         if (combat.player.thorns > 0) {
           const thornRes = applyDirectDamageToEnemy(
@@ -3523,7 +3973,7 @@ export function endPlayerTurn(run: RunState): RunState {
           )
           combat = thornRes.combat
           rng = thornRes.rngState
-          if (thornRes.healPlayer > 0) {
+          if (nextRun.hp > 0 && thornRes.healPlayer > 0) {
             nextRun = { ...nextRun, hp: Math.min(nextRun.maxHp, nextRun.hp + thornRes.healPlayer) }
           }
         }
@@ -3537,9 +3987,11 @@ export function endPlayerTurn(run: RunState): RunState {
       )
     }
 
+    if (nextRun.hp <= 0) break
+
     // Refresh enemy ref (may have died to Thorns)
     enemy = combat.enemies[i]
-    if (enemy.hp <= 0 || nextRun.hp <= 0) continue
+    if (enemy.hp <= 0) continue
 
     if (spec.block) {
       enemy = { ...enemy, block: enemy.block + spec.block }
@@ -3621,6 +4073,17 @@ export function endPlayerTurn(run: RunState): RunState {
     }
   }
 
+  // Decay pre-existing player Vulnerable AFTER all enemy actions finish
+  if (vulnDecay > 0) {
+    combat = {
+      ...combat,
+      player: {
+        ...combat.player,
+        vulnerable: Math.max(0, combat.player.vulnerable - vulnDecay),
+      },
+    }
+  }
+
   // Check if combat ended during enemy turn (player died or enemies died to Virus/Thorns)
   if (nextRun.hp <= 0 || combat.enemies.every((e) => e.hp <= 0)) {
     return checkCombatResolution({ ...nextRun, rngState: rng }, combat)
@@ -3669,6 +4132,8 @@ export function endPlayerTurn(run: RunState): RunState {
       fanCounter: 0,
       emberDrawsThisTurn: 0,
       firstTwoCostUsedThisTurn: false,
+      swiftThrustDrawsThisTurn: 0,
+      combatFocusDrawsThisTurn: 0,
     },
   }
 
@@ -4529,29 +4994,397 @@ export function saveRunState(run: RunState, storage?: StorageLike | null): boole
   }
 }
 
+const VALID_EVENT_IDS = new Set([
+  'darknet_augment',
+  'holo_cloner',
+  'quantum_transmuter',
+  'abandoned_pod',
+  'neural_shrine',
+  'entropy_forge',
+])
+
+const VALID_RESUMABLE_PHASES = new Set<RunPhase>([
+  'map',
+  'combat',
+  'reward',
+  'shop',
+  'campfire',
+  'event',
+])
+
+const VALID_MAP_NODE_TYPES = new Set<MapNodeType>([
+  'combat',
+  'elite',
+  'shop',
+  'campfire',
+  'event',
+  'boss',
+])
+
+const VALID_PENDING_KINDS = new Set<PendingSelection['kind']>([
+  'exhaust_hand',
+  'discard_hand',
+  'seek_draw',
+])
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isFiniteNonNegNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function isValidSavedCardInstance(value: unknown): value is CardInstance {
+  if (!isPlainRecord(value)) return false
+  if (typeof value.uid !== 'string' || value.uid.length === 0) return false
+  if (typeof value.defId !== 'string' || !CARD_DEFS[value.defId]) return false
+  if (typeof value.upgraded !== 'boolean') return false
+  if (
+    value.turnCostDelta !== undefined &&
+    (typeof value.turnCostDelta !== 'number' || !Number.isFinite(value.turnCostDelta))
+  ) {
+    return false
+  }
+  return true
+}
+
+function isValidSavedEnemy(value: unknown): value is EnemyState {
+  if (!isPlainRecord(value)) return false
+  if (typeof value.uid !== 'string' || value.uid.length === 0) return false
+  if (typeof value.templateId !== 'string' || !ENEMY_TEMPLATES[value.templateId]) return false
+  if (typeof value.name !== 'string' || typeof value.role !== 'string') return false
+  if (
+    typeof value.maxHp !== 'number' ||
+    !Number.isFinite(value.maxHp) ||
+    value.maxHp <= 0 ||
+    typeof value.hp !== 'number' ||
+    !Number.isFinite(value.hp) ||
+    value.hp < 0 ||
+    value.hp > value.maxHp
+  ) {
+    return false
+  }
+  if (
+    !isFiniteNonNegNumber(value.block) ||
+    typeof value.strength !== 'number' ||
+    !Number.isFinite(value.strength) ||
+    !isFiniteNonNegNumber(value.tempStrengthLoss) ||
+    !isFiniteNonNegNumber(value.vulnerable) ||
+    !isFiniteNonNegNumber(value.weak) ||
+    !isFiniteNonNegNumber(value.virus) ||
+    !isFiniteNonNegNumber(value.thorns) ||
+    !isFiniteNonNegNumber(value.reactiveArmor) ||
+    typeof value.isBoss !== 'boolean' ||
+    typeof value.isElite !== 'boolean' ||
+    typeof value.phase2Triggered !== 'boolean' ||
+    typeof value.intentIndex !== 'number' ||
+    !Number.isInteger(value.intentIndex) ||
+    value.intentIndex < 0 ||
+    !Array.isArray(value.pattern) ||
+    value.pattern.length === 0
+  ) {
+    return false
+  }
+  return true
+}
+
+function isValidSavedCombatState(value: unknown): value is CombatState {
+  if (!isPlainRecord(value)) return false
+  if (value.resolved !== 'ongoing') return false
+  if (typeof value.turn !== 'number' || !Number.isInteger(value.turn) || value.turn < 1) {
+    return false
+  }
+  if (value.nodeType !== 'combat' && value.nodeType !== 'elite' && value.nodeType !== 'boss') {
+    return false
+  }
+  if (!Array.isArray(value.enemies) || value.enemies.length === 0) return false
+  if (!value.enemies.every(isValidSavedEnemy)) return false
+  if (
+    !Array.isArray(value.drawPile) ||
+    !Array.isArray(value.hand) ||
+    !Array.isArray(value.discardPile) ||
+    !Array.isArray(value.exhaustPile) ||
+    !Array.isArray(value.log)
+  ) {
+    return false
+  }
+  if (
+    !value.drawPile.every(isValidSavedCardInstance) ||
+    !value.hand.every(isValidSavedCardInstance) ||
+    !value.discardPile.every(isValidSavedCardInstance) ||
+    !value.exhaustPile.every(isValidSavedCardInstance)
+  ) {
+    return false
+  }
+  if (!isPlainRecord(value.player)) return false
+  const p = value.player
+  if (
+    !isFiniteNonNegNumber(p.block) ||
+    !isFiniteNonNegNumber(p.energy) ||
+    typeof p.maxEnergy !== 'number' ||
+    !Number.isFinite(p.maxEnergy) ||
+    p.maxEnergy < 1 ||
+    typeof p.strength !== 'number' ||
+    !Number.isFinite(p.strength) ||
+    typeof p.tempStrength !== 'number' ||
+    !Number.isFinite(p.tempStrength) ||
+    typeof p.dexterity !== 'number' ||
+    !Number.isFinite(p.dexterity) ||
+    !isFiniteNonNegNumber(p.vulnerable) ||
+    !isFiniteNonNegNumber(p.weak) ||
+    !isFiniteNonNegNumber(p.virus) ||
+    !isFiniteNonNegNumber(p.thorns) ||
+    !isFiniteNonNegNumber(p.damageTakenInCombat)
+  ) {
+    return false
+  }
+  if (value.pendingSelection !== null) {
+    if (!isPlainRecord(value.pendingSelection)) return false
+    const sel = value.pendingSelection
+    if (
+      typeof sel.kind !== 'string' ||
+      !VALID_PENDING_KINDS.has(sel.kind as PendingSelection['kind']) ||
+      typeof sel.sourceDefId !== 'string' ||
+      !CARD_DEFS[sel.sourceDefId]
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function isValidSavedRunState(value: unknown): value is RunState {
+  if (!isPlainRecord(value)) return false
+  if (value.schemaVersion !== CYBER_SPIRE_SCHEMA_VERSION) return false
+  if (
+    typeof value.seed !== 'number' ||
+    !Number.isFinite(value.seed) ||
+    typeof value.rngState !== 'number' ||
+    !Number.isFinite(value.rngState) ||
+    typeof value.nextUid !== 'number' ||
+    !Number.isFinite(value.nextUid) ||
+    value.nextUid < 1
+  ) {
+    return false
+  }
+  if (typeof value.phase !== 'string' || !VALID_RESUMABLE_PHASES.has(value.phase as RunPhase)) {
+    return false
+  }
+  if (value.act !== 1 && value.act !== 2 && value.act !== 3) return false
+  if (
+    typeof value.floor !== 'number' ||
+    !Number.isInteger(value.floor) ||
+    value.floor < 0 ||
+    value.floor > 12
+  ) {
+    return false
+  }
+  if (
+    typeof value.hp !== 'number' ||
+    typeof value.maxHp !== 'number' ||
+    !Number.isFinite(value.hp) ||
+    !Number.isFinite(value.maxHp) ||
+    value.hp <= 0 ||
+    value.maxHp <= 0 ||
+    value.hp > value.maxHp
+  ) {
+    return false
+  }
+  if (
+    !isFiniteNonNegNumber(value.gold) ||
+    typeof value.baseEnergy !== 'number' ||
+    !Number.isFinite(value.baseEnergy) ||
+    value.baseEnergy < 1 ||
+    typeof value.baseDraw !== 'number' ||
+    !Number.isFinite(value.baseDraw) ||
+    value.baseDraw < 1 ||
+    !isFiniteNonNegNumber(value.shopRemovalCount) ||
+    typeof value.campfireUsed !== 'boolean'
+  ) {
+    return false
+  }
+
+  // Deck, relics, potions
+  if (!Array.isArray(value.deck) || value.deck.length === 0) return false
+  if (!value.deck.every(isValidSavedCardInstance)) return false
+  if (
+    !Array.isArray(value.relics) ||
+    !value.relics.every((id) => typeof id === 'string' && Boolean(RELIC_DEFS[id]))
+  ) {
+    return false
+  }
+  if (
+    !Array.isArray(value.potions) ||
+    value.potions.length > MAX_POTION_SLOTS ||
+    !value.potions.every((id) => typeof id === 'string' && Boolean(POTION_DEFS[id as PotionId]))
+  ) {
+    return false
+  }
+
+  // Stats
+  if (!isPlainRecord(value.stats)) return false
+  const s = value.stats
+  if (
+    !isFiniteNonNegNumber(s.floorsCleared) ||
+    !isFiniteNonNegNumber(s.combatsWon) ||
+    !isFiniteNonNegNumber(s.elitesDefeated) ||
+    !isFiniteNonNegNumber(s.bossesDefeated) ||
+    !isFiniteNonNegNumber(s.perfectCombats) ||
+    !isFiniteNonNegNumber(s.cardsPlayedTotal) ||
+    !isFiniteNonNegNumber(s.cardsExhaustedTotal) ||
+    !isFiniteNonNegNumber(s.maxSingleHit)
+  ) {
+    return false
+  }
+
+  // Map topology & currentNodeId
+  if (!Array.isArray(value.map) || value.map.length === 0) return false
+  const nodeById = new Map<string, MapNode>()
+  for (const node of value.map) {
+    if (!isPlainRecord(node)) return false
+    if (typeof node.id !== 'string' || node.id.length === 0 || nodeById.has(node.id)) return false
+    if (
+      typeof node.floor !== 'number' ||
+      !Number.isInteger(node.floor) ||
+      node.floor < 1 ||
+      node.floor > 12
+    ) {
+      return false
+    }
+    if (node.act !== 1 && node.act !== 2 && node.act !== 3) return false
+    if (node.lane !== 0 && node.lane !== 1 && node.lane !== 2) return false
+    if (
+      typeof node.type !== 'string' ||
+      !VALID_MAP_NODE_TYPES.has(node.type as MapNodeType) ||
+      typeof node.visited !== 'boolean' ||
+      !Array.isArray(node.nextIds)
+    ) {
+      return false
+    }
+    nodeById.set(node.id, node as unknown as MapNode)
+  }
+  for (const node of nodeById.values()) {
+    for (const nextId of node.nextIds) {
+      if (typeof nextId !== 'string' || !nodeById.has(nextId)) return false
+    }
+  }
+  if (value.currentNodeId !== null) {
+    if (typeof value.currentNodeId !== 'string') return false
+    const curNode = nodeById.get(value.currentNodeId)
+    if (!curNode || curNode.floor !== value.floor) return false
+  }
+
+  // Phase-specific required sub-states
+  if (value.phase === 'combat') {
+    if (!isValidSavedCombatState(value.combat)) return false
+  } else if (value.phase === 'reward') {
+    if (!isPlainRecord(value.reward)) return false
+    const r = value.reward
+    if (
+      !isFiniteNonNegNumber(r.gold) ||
+      typeof r.goldClaimed !== 'boolean' ||
+      !Array.isArray(r.cardChoices) ||
+      !r.cardChoices.every(isValidSavedCardInstance) ||
+      typeof r.cardResolved !== 'boolean' ||
+      !isFiniteNonNegNumber(r.skipGoldBonus) ||
+      typeof r.relicClaimed !== 'boolean' ||
+      !Array.isArray(r.bossRelicChoices) ||
+      !r.bossRelicChoices.every(
+        (rel) => isPlainRecord(rel) && typeof rel.id === 'string' && Boolean(RELIC_DEFS[rel.id])
+      ) ||
+      typeof r.bossRelicResolved !== 'boolean' ||
+      typeof r.potionClaimed !== 'boolean'
+    ) {
+      return false
+    }
+    if (
+      r.relicOffer !== null &&
+      (!isPlainRecord(r.relicOffer) ||
+        typeof r.relicOffer.id !== 'string' ||
+        !RELIC_DEFS[r.relicOffer.id])
+    ) {
+      return false
+    }
+    if (
+      r.potionOffer !== null &&
+      (typeof r.potionOffer !== 'string' || !POTION_DEFS[r.potionOffer as PotionId])
+    ) {
+      return false
+    }
+  } else if (value.phase === 'shop') {
+    if (!isPlainRecord(value.shop)) return false
+    const sh = value.shop
+    if (
+      !Array.isArray(sh.cards) ||
+      !sh.cards.every(
+        (c) =>
+          isPlainRecord(c) &&
+          typeof c.uid === 'string' &&
+          isValidSavedCardInstance(c.card) &&
+          isFiniteNonNegNumber(c.price) &&
+          typeof c.sold === 'boolean'
+      ) ||
+      !Array.isArray(sh.relics) ||
+      !sh.relics.every(
+        (rel) =>
+          isPlainRecord(rel) &&
+          typeof rel.relicId === 'string' &&
+          Boolean(RELIC_DEFS[rel.relicId]) &&
+          isFiniteNonNegNumber(rel.price) &&
+          typeof rel.sold === 'boolean'
+      ) ||
+      !Array.isArray(sh.potions) ||
+      !sh.potions.every(
+        (pot) =>
+          isPlainRecord(pot) &&
+          typeof pot.potionId === 'string' &&
+          Boolean(POTION_DEFS[pot.potionId as PotionId]) &&
+          isFiniteNonNegNumber(pot.price) &&
+          typeof pot.sold === 'boolean'
+      ) ||
+      !isFiniteNonNegNumber(sh.removePrice) ||
+      typeof sh.removedHere !== 'boolean'
+    ) {
+      return false
+    }
+  } else if (value.phase === 'event') {
+    if (!isPlainRecord(value.activeEvent)) return false
+    const ev = value.activeEvent
+    if (
+      typeof ev.eventId !== 'string' ||
+      !VALID_EVENT_IDS.has(ev.eventId) ||
+      typeof ev.title !== 'string' ||
+      typeof ev.subtitle !== 'string' ||
+      typeof ev.body !== 'string' ||
+      !Array.isArray(ev.options) ||
+      (ev.resolvedText !== null && typeof ev.resolvedText !== 'string')
+    ) {
+      return false
+    }
+  }
+
+  return true
+}
+
 export function loadSavedRunState(storage?: StorageLike | null): RunState | null {
   const target = storage ?? getDefaultStorage()
   if (!target) return null
   try {
     const raw = target.getItem(CYBER_SPIRE_SAVE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<SavedRunPayload>
-    if (parsed.schemaVersion !== CYBER_SPIRE_SCHEMA_VERSION) return null
-    const run = parsed.run
+    const parsed = JSON.parse(raw) as unknown
     if (
-      !run ||
-      typeof run.hp !== 'number' ||
-      typeof run.maxHp !== 'number' ||
-      !Array.isArray(run.deck) ||
-      !Array.isArray(run.map) ||
-      run.map.length === 0 ||
-      run.phase === 'victory' ||
-      run.phase === 'defeat'
+      !isPlainRecord(parsed) ||
+      parsed.schemaVersion !== CYBER_SPIRE_SCHEMA_VERSION ||
+      !isValidSavedRunState(parsed.run)
     ) {
+      clearSavedRunState(target)
       return null
     }
-    return run
+    return parsed.run
   } catch {
+    clearSavedRunState(target)
     return null
   }
 }
