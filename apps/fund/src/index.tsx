@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import '@degenerates/ui/tokens.css'
 import './styles/global.scss'
 
 const rootElement = document.getElementById('root')

@@ -2,102 +2,77 @@
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
+  max-width: 440px;
+
+  @media (max-width: 768px) {
+    max-width: 100%;
+  }
 
   .searchIcon {
     position: absolute;
     left: 0.75rem;
-    color: var(--text-secondary);
+    color: var(--dg-text-muted);
     z-index: 1;
-    opacity: 0.75;
     pointer-events: none;
-    transition:
-      opacity 0.18s ease,
-      color 0.18s ease;
+    transition: color 0.18s ease;
   }
 
   &:focus-within .searchIcon {
-    opacity: 1;
-    color: var(--text-primary);
+    color: var(--dg-text-primary);
   }
 
   .searchInput {
-    background: #12141a;
-    border: 1px solid var(--border-color);
-    border-radius: 9px;
+    background: var(--dg-bg-surface);
+    border: 1px solid var(--dg-border-subtle);
+    border-radius: var(--dg-radius-sm);
     padding: 0.45rem 0.9rem 0.45rem 2.35rem;
-    color: var(--text-primary);
-    width: 240px;
-    height: 36px;
-    font-family: var(--font-sans);
+    color: var(--dg-text-primary);
+    width: 100%;
+    height: 34px;
+    font-family: var(--dg-font-sans);
     font-size: 0.85rem;
     transition:
-      width 0.22s ease,
       border-color 0.18s ease,
       background-color 0.18s ease,
       box-shadow 0.18s ease;
 
     &:focus {
       outline: none;
-      border-color: rgba(255, 255, 255, 0.24);
-      box-shadow: 0 0 0 3px var(--accent-glow);
-      width: 280px;
-      background: #151820;
+      border-color: color-mix(in srgb, var(--dg-brand-accent) 65%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--dg-brand-accent) 20%, transparent);
+      background: var(--dg-bg-elevated);
     }
 
     &::placeholder {
-      color: var(--text-secondary);
-      opacity: 0.7;
+      color: var(--dg-text-muted);
     }
 
     @media (max-width: 768px) {
-      width: 190px;
-      font-size: 0.825rem;
-      padding: 0.42rem 0.8rem 0.42rem 2.15rem;
-
-      &:focus {
-        width: 220px;
-      }
+      font-size: 0.875rem;
+      min-height: 38px;
+      padding: 0.45rem 0.85rem 0.45rem 2.25rem;
     }
-
-    @media (max-width: 560px) {
-      width: 100%;
-      max-width: 100%;
-
-      &:focus {
-        width: 100%;
-      }
-    }
-  }
-
-  @media (max-width: 560px) {
-    flex: 1;
   }
 
   .searchResults {
     position: absolute;
-    top: 100%;
+    top: calc(100% + 6px);
     left: 0;
     right: 0;
-    margin-top: 0.5rem;
-    background: #121418;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
+    background: #14171f;
+    border: 1px solid var(--dg-border-strong);
+    border-radius: var(--dg-radius-md);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      var(--dg-specular-top),
       0 16px 40px rgba(0, 0, 0, 0.55);
-    max-height: 380px;
+    max-height: min(380px, calc(100vh - 130px));
     overflow-y: auto;
-    z-index: 1000;
+    overscroll-behavior: contain;
+    z-index: 300;
 
     @media (max-width: 768px) {
-      max-height: 300px;
-    }
-
-    @media (max-width: 560px) {
-      position: fixed;
-      left: 0.75rem;
-      right: 0.75rem;
-      max-height: 50vh;
+      max-height: min(320px, 50vh);
     }
   }
 
@@ -112,13 +87,13 @@
     }
 
     &:hover {
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--dg-bg-hover);
     }
   }
 
   .resultName {
-    color: var(--text-primary);
-    font-family: var(--font-sans);
+    color: var(--dg-text-primary);
+    font-family: var(--dg-font-sans);
     font-size: 0.875rem;
     font-weight: 500;
     margin-bottom: 0.25rem;
@@ -134,7 +109,7 @@
     display: inline-block;
     padding: 0.12rem 0.48rem;
     background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--dg-border-subtle);
     border-radius: 6px;
     font-size: 0.72rem;
     color: #cbd5e1;

@@ -7,30 +7,12 @@
 }
 
 :root {
-  --font-sans:
-    'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* Precision dark 4-token palette */
-  --bg: #08090a;
-  --surface: #121317;
-  --surface-hover: #16181e;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.16);
+  --dg-brand-accent: #5e6ad2;
   --border-hairline: rgba(255, 255, 255, 0.06);
+}
 
-  /* Host variable bridge for @degenerates/ui */
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #f3f4f6;
-  --text-primary: #f3f4f6;
-  --text-secondary: #94a3b8;
-  --text-muted: #8a8f98;
-  --text-subtle: #64748b;
-  --accent-color: #5e6ad2;
-  --accent-light: #818cf8;
-  --accent-glow: rgba(94, 106, 210, 0.24);
-  --neon-purple: 0 0 0 1px rgba(94, 106, 210, 0.35), 0 8px 20px rgba(0, 0, 0, 0.35);
+.page-subpage {
+  --dg-brand-accent: #38bdf8;
 }
 
 @keyframes home-ui-spin {
@@ -45,16 +27,16 @@
 
 html {
   color-scheme: dark;
-  background-color: var(--bg);
+  background-color: var(--dg-bg-base);
 }
 
 body {
-  font-family: var(--font-sans);
+  font-family: var(--dg-font-sans);
   font-variant-numeric: tabular-nums;
-  background-color: var(--bg);
+  background-color: var(--dg-bg-base);
   background-image: radial-gradient(60% 42% at 50% 0%, rgba(94, 106, 210, 0.11), transparent 72%);
   background-repeat: no-repeat;
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -64,103 +46,6 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 0 1.5rem;
-}
-
-/* ==================== Persistent Root Topbar ==================== */
-
-.site-topbar {
-  width: 100%;
-  padding-top: 1.5rem;
-  padding-bottom: 0.75rem;
-}
-
-.site-topbar-inner {
-  width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: 42px;
-}
-
-.page-subpage .site-topbar-inner {
-  max-width: 760px;
-}
-
-.site-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.site-topbar-right {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.site-topbar-right button:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
-}
-
-.topbar-back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.44rem 0.85rem 0.44rem 0.7rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-subtle);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
-  text-decoration: none;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1;
-  transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease;
-}
-
-.topbar-back-link:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: var(--border-hover);
-  color: var(--text-primary);
-}
-
-.topbar-back-link svg {
-  width: 14px;
-  height: 14px;
-  color: var(--text-muted);
-  transition:
-    transform 0.18s ease,
-    color 0.18s ease;
-}
-
-.topbar-back-link:hover svg {
-  transform: translateX(-2px);
-  color: var(--text-primary);
-}
-
-.topbar-divider {
-  width: 1px;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.12);
-  flex-shrink: 0;
-}
-
-.topbar-brand {
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 /* ==================== Home Portal ==================== */
@@ -168,14 +53,14 @@ body {
 .home-content {
   flex: 1;
   width: 100%;
-  max-width: 960px;
+  max-width: 1008px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3rem;
-  padding: 1.5rem 0 4rem;
+  padding: 1.5rem 24px 4rem;
 }
 
 .hero {
@@ -184,7 +69,7 @@ body {
 }
 
 .title {
-  font-family: var(--font-sans);
+  font-family: var(--dg-font-sans);
   font-size: clamp(2.5rem, 6.5vw, 4rem);
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -200,7 +85,7 @@ body {
   font-size: 1.0625rem;
   font-weight: 400;
   letter-spacing: -0.01em;
-  color: var(--text-muted);
+  color: var(--dg-text-secondary);
   line-height: 1.5;
 }
 
@@ -215,12 +100,12 @@ body {
   display: flex;
   flex-direction: column;
   padding: 1.375rem;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--dg-bg-surface);
+  border: 1px solid var(--dg-border-subtle);
+  border-radius: var(--dg-radius-md);
+  box-shadow: var(--dg-specular-top);
   text-decoration: none;
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease,
@@ -229,8 +114,8 @@ body {
 }
 
 .card:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-hover);
+  background: var(--dg-bg-hover);
+  border-color: var(--dg-border-strong);
   transform: translateY(-1px);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.09),
@@ -238,10 +123,9 @@ body {
 }
 
 .card:focus-visible,
-.topbar-back-link:focus-visible,
 .tool-action-btn:focus-visible,
 .tool-doc-link:focus-visible {
-  outline: 2px solid var(--accent-color);
+  outline: 2px solid var(--dg-brand-accent);
   outline-offset: 2px;
 }
 
@@ -277,7 +161,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-subtle);
+  color: var(--dg-text-muted);
   transition:
     transform 0.18s ease,
     color 0.18s ease;
@@ -285,7 +169,7 @@ body {
 
 .card:hover .card-arrow {
   transform: translateX(3px);
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
 }
 
 .card-arrow svg {
@@ -298,14 +182,14 @@ body {
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.3;
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
   margin-bottom: 0.4rem;
 }
 
 .card-description {
   font-size: 0.875rem;
   line-height: 1.55;
-  color: var(--text-muted);
+  color: var(--dg-text-secondary);
 }
 
 /* ==================== Network Tools Subpage ==================== */
@@ -313,9 +197,9 @@ body {
 .subpage-content {
   flex: 1;
   width: 100%;
-  max-width: 760px;
+  max-width: 808px;
   margin: 0 auto;
-  padding: 2rem 0 3.5rem;
+  padding: 2rem 24px 3.5rem;
 }
 
 .network-zone {
@@ -333,13 +217,13 @@ body {
 }
 
 .zone-eyebrow {
-  font-family: var(--font-mono);
+  font-family: var(--dg-font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.1em;
   line-height: 1.2;
   text-transform: uppercase;
-  color: #38bdf8;
+  color: var(--dg-brand-accent);
 }
 
 .zone-title {
@@ -347,13 +231,13 @@ body {
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.2;
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
 }
 
 .zone-subtitle {
   font-size: 0.9375rem;
   line-height: 1.6;
-  color: var(--text-muted);
+  color: var(--dg-text-secondary);
   max-width: 62ch;
 }
 
@@ -368,10 +252,10 @@ body {
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.5rem;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--dg-bg-surface);
+  border: 1px solid var(--dg-border-subtle);
+  border-radius: var(--dg-radius-lg);
+  box-shadow: var(--dg-specular-top);
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease,
@@ -379,8 +263,8 @@ body {
 }
 
 .tool-card:hover {
-  background: var(--surface-hover);
-  border-color: rgba(255, 255, 255, 0.13);
+  background: var(--dg-bg-elevated);
+  border-color: var(--dg-border-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 12px 32px rgba(0, 0, 0, 0.32);
@@ -429,20 +313,21 @@ body {
   font-size: 1.1875rem;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
   line-height: 1.2;
 }
 
 .tool-repo-slug {
-  font-family: var(--font-mono);
+  font-family: var(--dg-font-mono);
   font-size: 0.75rem;
   font-weight: 400;
-  color: var(--text-secondary);
+  color: var(--dg-text-secondary);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--dg-border-subtle);
   border-radius: 6px;
   padding: 0.14rem 0.48rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .tool-env-tags {
@@ -459,7 +344,7 @@ body {
   border-radius: 6px;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--dg-text-secondary);
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
 }
@@ -467,7 +352,7 @@ body {
 .tool-summary {
   font-size: 0.9375rem;
   line-height: 1.65;
-  color: var(--text-secondary);
+  color: var(--dg-text-secondary);
 }
 
 /* Primary & Secondary Download CTA Row */
@@ -485,7 +370,7 @@ body {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.6rem 1.05rem;
-  border-radius: 9px;
+  border-radius: var(--dg-radius-sm);
   text-decoration: none;
   font-size: 0.875rem;
   line-height: 1.2;
@@ -537,22 +422,22 @@ body {
 }
 
 .tool-action-btn-secondary {
-  background: #181a20;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--dg-bg-elevated);
+  border: 1px solid var(--dg-border-strong);
   color: #e2e8f0;
   font-weight: 500;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: var(--dg-specular-top);
 }
 
 .tool-action-btn-secondary:hover {
-  background: #1e2129;
+  background: var(--dg-bg-hover);
   border-color: rgba(255, 255, 255, 0.24);
   color: #ffffff;
   transform: translateY(-1px);
 }
 
 .tool-action-btn-secondary svg {
-  color: var(--text-secondary);
+  color: var(--dg-text-secondary);
   transition: color 0.18s ease;
 }
 
@@ -583,7 +468,7 @@ body {
   gap: 0.32rem;
   padding: 0.2rem 0;
   border-radius: 6px;
-  color: var(--text-secondary);
+  color: var(--dg-text-secondary);
   text-decoration: none;
   font-size: 0.8125rem;
   font-weight: 500;
@@ -592,14 +477,14 @@ body {
 }
 
 .tool-doc-link:hover {
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
 }
 
 .tool-doc-link svg {
   flex-shrink: 0;
   width: 13px;
   height: 13px;
-  color: var(--text-subtle);
+  color: var(--dg-text-muted);
   transition:
     transform 0.18s ease,
     color 0.18s ease;
@@ -607,15 +492,15 @@ body {
 
 .tool-doc-link:hover svg {
   transform: translate(1.5px, -1.5px);
-  color: var(--text-primary);
+  color: var(--dg-text-primary);
 }
 
 .tool-doc-dot {
-  color: var(--text-subtle);
+  color: var(--dg-text-muted);
 }
 
 .tool-version-badge {
-  font-family: var(--font-mono);
+  font-family: var(--dg-font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
   font-weight: 400;
@@ -628,7 +513,7 @@ body {
   gap: 0.45rem;
   font-size: 0.78125rem;
   line-height: 1.5;
-  color: #7b8494;
+  color: var(--dg-text-muted);
 }
 
 .tool-footnote svg {
@@ -636,7 +521,7 @@ body {
   width: 13px;
   height: 13px;
   margin-top: 0.18rem;
-  color: var(--text-subtle);
+  color: var(--dg-text-muted);
 }
 
 /* ==================== Footer ==================== */
@@ -644,9 +529,9 @@ body {
 .footer {
   width: 100%;
   text-align: center;
-  padding: 1.25rem 0 1.75rem;
-  color: var(--text-subtle);
-  font-family: var(--font-mono);
+  padding: 1.25rem 24px 1.75rem;
+  color: var(--dg-text-muted);
+  font-family: var(--dg-font-mono);
   font-size: 0.75rem;
   letter-spacing: 0.02em;
 }
@@ -658,25 +543,12 @@ body {
     grid-template-columns: 1fr;
     max-width: 560px;
   }
-
-  .site-topbar-inner {
-    max-width: 760px;
-  }
 }
 
-@media (max-width: 599px) {
-  .page {
-    padding: 0 1.25rem;
-  }
-
-  .site-topbar {
-    padding-top: 1.125rem;
-    padding-bottom: 0.5rem;
-  }
-
+@media (max-width: 768px) {
   .home-content {
     gap: 2.25rem;
-    padding: 1.25rem 0 2.75rem;
+    padding: 1.25rem 16px 2.75rem;
   }
 
   .grid {
@@ -693,7 +565,7 @@ body {
   }
 
   .subpage-content {
-    padding: 1.35rem 0 2.5rem;
+    padding: 1.35rem 16px 2.5rem;
   }
 
   .network-zone {
@@ -719,5 +591,9 @@ body {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.45rem;
+  }
+
+  .footer {
+    padding: 1.15rem 16px 1.5rem;
   }
 }

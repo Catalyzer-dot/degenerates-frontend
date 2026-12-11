@@ -1,0 +1,35 @@
+/* Degenerates Unified Precision Dark Design Tokens */
+:root {
+  /* Background elevation ladder */
+  --dg-bg-base: #08090c;
+  --dg-bg-surface: #12141a;
+  --dg-bg-elevated: #171a22;
+  --dg-bg-hover: #1c202a;
+  --dg-bg-overlay: rgba(4, 5, 8, 0.74);
+
+  /* Hairline borders & top specular highlight */
+  --dg-border-subtle: rgba(255, 255, 255, 0.08);
+  --dg-border-strong: rgba(255, 255, 255, 0.15);
+  --dg-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Text hierarchy (all WCAG AA >= 4.5:1 on base & surface) */
+  --dg-text-primary: #f3f4f6;
+  --dg-text-secondary: #94a3b8;
+  --dg-text-muted: #7e8798;
+
+  /* Brand & semantic status */
+  --dg-brand-accent: #5e6ad2;
+  --dg-status-online: #22c55e;
+
+  /* Typography */
+  --dg-font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --dg-font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --dg-radius-sm: 8px;
+  --dg-radius-md: 12px;
+  --dg-radius-lg: 16px;
+}

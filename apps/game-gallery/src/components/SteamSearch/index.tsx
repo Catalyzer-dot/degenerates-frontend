@@ -26,6 +26,29 @@ export const SteamSearch: React.FC<SteamSearchProps> = ({ onAddGame, onClose }) 
   const [error, setError] = useState<string | null>(null)
   const [addingGameId, setAddingGameId] = useState<number | null>(null)
   const latestSearchRequestIdRef = useRef(0)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return
+      if (event.key === 'Escape') {
+        onCloseRef.current()
+      }
+    }
+
+    window.addEventListener('keydown', handleWindowKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleWindowKeyDown)
+    }
+  }, [])
 
   const ENRICH_MAX_COUNT = 6
   const ENRICH_CONCURRENCY = 2
@@ -128,12 +151,6 @@ export const SteamSearch: React.FC<SteamSearchProps> = ({ onAddGame, onClose }) 
     }
   }, [query])
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      onClose()
-    }
-  }
-
   const handleAddGame = async (game: SteamGame) => {
     if (addingGameId !== null) return // 防止重复点击
 
@@ -187,7 +204,6 @@ export const SteamSearch: React.FC<SteamSearchProps> = ({ onAddGame, onClose }) 
               placeholder="输入游戏名称开始搜索..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
               autoFocus
             />
             {isSearching && (

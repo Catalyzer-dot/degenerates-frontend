@@ -1,7 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent } from 'react'
+import type { MouseEvent, PointerEvent } from 'react'
 import classNames from 'classnames'
 import { useAuth } from '@degenerates/auth'
+import {
+  AppHeader,
+  LoginButton,
+  SettingsButton,
+  shouldInterceptAppNavigation,
+  type SiteAppItem,
+} from '@degenerates/ui'
 import {
   addWatchlist,
   fetchGz,
@@ -166,8 +173,12 @@ function DailyNavChart({
   min -= padding
   max += padding
 
-  const isUp = periodReturn == null || periodReturn >= 0
-  const strokeColor = isUp ? '#ff6b63' : '#2fd17c'
+  const strokeColor =
+    periodReturn == null || periodReturn === 0
+      ? '#6ec6ff'
+      : periodReturn > 0
+        ? '#ff6b63'
+        : '#2fd17c'
 
   const xForIndex = (index: number) => padLeft + (plotWidth * index) / (points.length - 1)
   const yForValue = (value: number) => padTop + ((max - value) / (max - min)) * plotHeight
@@ -509,29 +520,43 @@ export default function Detail({ code }: Props) {
   const isLiveTrade = isTradeMinute()
   const quoteTagText = isLiveTrade ? '实时' : isAfterClose() ? '收盘' : '最新'
 
+  const handleNavigateApp = (item: SiteAppItem, event: MouseEvent<HTMLAnchorElement>) => {
+    if (item.id === 'fund') {
+      event.preventDefault()
+      window.location.hash = ''
+    }
+  }
+
   return (
     <div className={shared.page}>
-      <header className={shared.header}>
-        <div className={shared.headerInner}>
-          <div className={classNames(shared.brandGroup, shared.brandGroupDetail)}>
-            <a href="/" className={shared.homeLink} title="返回主站">
-              Degenerates
-            </a>
-            <span className={shared.brandSep} aria-hidden="true">
-              /
-            </span>
+      <AppHeader
+        variant="app"
+        currentApp="fund"
+        maxWidth={1360}
+        onNavigateApp={handleNavigateApp}
+        subBreadcrumb={
+          <div className={shared.detailBreadcrumb} lang="zh-CN">
             <a
               className={shared.back}
-              href="#"
+              href="#/"
               onClick={(e) => {
+                if (!shouldInterceptAppNavigation(e)) return
                 e.preventDefault()
-                window.history.back()
+                if (window.history.length > 1) {
+                  window.history.back()
+                } else {
+                  window.location.hash = ''
+                }
               }}
             >
-              ← 返回
+              ← 返回列表
             </a>
-            <h1>{fundName}</h1>
+            <h1 className={shared.detailTitle} title={fundName}>
+              {fundName}
+            </h1>
           </div>
+        }
+        actionsSlot={
           <div className={shared.meta}>
             <span className="muted">{code}</span>
             <a
@@ -552,8 +577,13 @@ export default function Detail({ code }: Props) {
               </button>
             )}
           </div>
-        </div>
-      </header>
+        }
+        settingsSlot={
+          <SettingsButton>
+            <LoginButton mode="full" />
+          </SettingsButton>
+        }
+      />
 
       <main className={shared.main}>
         {loading && <div className={shared.statusBox}>加载基金数据中...</div>}
@@ -567,7 +597,7 @@ export default function Detail({ code }: Props) {
                 <span className={classNames('muted small', styles.chartSummary)}>
                   {dailyChartPoints.length} 个交易日 · 累计{' '}
                   <strong className={pctClass(dailyReturn)}>
-                    {dailyReturn >= 0 ? '+' : ''}
+                    {dailyReturn > 0 ? '+' : ''}
                     {dailyReturn.toFixed(2)}%
                   </strong>
                 </span>
@@ -593,7 +623,7 @@ export default function Detail({ code }: Props) {
           </div>
           {dailyChartPoints.length >= 2 ? (
             <DailyNavChart
-              key={rangeDays}
+              key={`${code}-${rangeDays}`}
               points={dailyChartPoints}
               periodReturn={dailyReturn}
               rangeLabel={currentRangeLabel}

@@ -6,7 +6,7 @@
 
 .inlineBox {
   position: relative;
-  flex: 1;
+  width: 100%;
   max-width: 480px;
 }
 
@@ -241,11 +241,9 @@
   margin-top: 8px;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .inlineBox {
-    flex: 1 0 100%;
     max-width: 100%;
-    order: 3;
   }
 
   .inlineInput {

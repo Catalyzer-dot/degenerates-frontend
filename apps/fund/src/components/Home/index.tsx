@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, Lock, Settings as SettingsIcon } from 'lucide-react'
 import { useAuth } from '@degenerates/auth'
+import { AppHeader } from '@degenerates/ui'
 import Settings from '@components/Settings'
 import Watchlist from '@components/Watchlist'
 import Search from '@components/Search'
@@ -107,32 +108,30 @@ export default function Home() {
 
   return (
     <div className={shared.page}>
-      <header
-        ref={headerRef}
-        className={`${shared.header} ${headerHidden ? shared.headerHidden : ''}`}
-      >
-        <div className={shared.headerInner}>
-          <div className={shared.brandGroup}>
-            <a href="/" className={shared.homeLink} title="返回主站">
-              ← Degenerates
-            </a>
-            <span className={shared.brandSep} aria-hidden="true">
-              /
-            </span>
-            <h1>Fund Tracker</h1>
-          </div>
-          <Search watchlist={watchlist} onWatchlistChange={reload} inline />
-          <div className={shared.meta}>
-            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-              repo <ExternalLink size={11} />
-            </a>
-            <Settings
-              showAdvancedPosition={showAdvancedPosition}
-              onToggleAdvancedPosition={() => setShowAdvancedPosition((value) => !value)}
-            />
-          </div>
-        </div>
-      </header>
+      <AppHeader
+        variant="app"
+        currentApp="fund"
+        maxWidth={1360}
+        headerRef={headerRef}
+        hidden={headerHidden}
+        centerSlot={<Search watchlist={watchlist} onWatchlistChange={reload} inline />}
+        actionsSlot={
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={shared.headerPillLink}
+          >
+            repo <ExternalLink size={11} />
+          </a>
+        }
+        settingsSlot={
+          <Settings
+            showAdvancedPosition={showAdvancedPosition}
+            onToggleAdvancedPosition={() => setShowAdvancedPosition((value) => !value)}
+          />
+        }
+      />
 
       <main className={shared.main}>
         {authRequired ? (

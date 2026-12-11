@@ -1,15 +1,17 @@
 :root {
+  --dg-brand-accent: #8b5cf6;
+
   /* === Precision Obsidian Dark Palette === */
-  --bg-color: #08090c;
+  --bg-color: var(--dg-bg-base);
   --bg-surface: #0f1117;
-  --panel-bg: #12141a;
-  --card-bg: #12141a;
-  --card-border: rgba(255, 255, 255, 0.08);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --accent-color: #5e6ad2;
-  --accent-light: #9aa5ff;
-  --accent-glow: rgba(94, 106, 210, 0.28);
+  --panel-bg: var(--dg-bg-surface);
+  --card-bg: var(--dg-bg-surface);
+  --card-border: var(--dg-border-subtle);
+  --text-primary: var(--dg-text-primary);
+  --text-secondary: var(--dg-text-secondary);
+  --accent-color: var(--dg-brand-accent);
+  --accent-light: #a78bfa;
+  --accent-glow: rgba(139, 92, 246, 0.28);
   --accent-rose: #f43f5e;
   --accent-rose-glow: rgba(244, 63, 94, 0.25);
 
@@ -23,21 +25,13 @@
   --status-dropped: #ef4444;
 
   /* Hairline borders */
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-glow: rgba(255, 255, 255, 0.16);
-
-  /* Shared UI triggers */
-  --ui-trigger-bg: #14161b;
-  --ui-trigger-border: rgba(255, 255, 255, 0.1);
-  --ui-trigger-hover-bg: #1c1f27;
+  --border-color: var(--dg-border-subtle);
+  --border-strong: var(--dg-border-strong);
+  --border-glow: var(--dg-border-strong);
 
   /* Typography */
-  --font-sans:
-    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
-  --font-mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  --font-sans: var(--dg-font-sans);
+  --font-mono: var(--dg-font-mono);
 
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -63,28 +57,13 @@ body {
   -webkit-overflow-scrolling: touch;
   position: relative;
   background:
-    radial-gradient(ellipse 80% 45% at 50% -18%, rgba(94, 106, 210, 0.07), transparent),
+    radial-gradient(ellipse 80% 45% at 50% -18%, rgba(139, 92, 246, 0.08), transparent),
     var(--bg-color);
 }
 
 #root {
   width: 100%;
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0 1.75rem 1.5rem;
-}
-
-@media (max-width: 768px) {
-  #root {
-    padding: 0 1rem 1rem;
-    max-width: 100%;
-  }
-}
-
-@media (max-width: 480px) {
-  #root {
-    padding: 0 0.75rem 0.75rem;
-  }
+  min-height: 100vh;
 }
 
 .animate-spin {
@@ -122,17 +101,17 @@ select {
 }
 
 select option {
-  background-color: #12141a;
-  color: #f1f5f9;
+  background-color: var(--dg-bg-surface);
+  color: var(--dg-text-primary);
   padding: 8px 12px;
 }
 
 select option:hover {
-  background-color: #1c202a;
+  background-color: var(--dg-bg-hover);
 }
 
 select option:checked,
 select option:focus {
-  background-color: #5e6ad2;
+  background-color: var(--dg-brand-accent);
   color: #fff;
 }
