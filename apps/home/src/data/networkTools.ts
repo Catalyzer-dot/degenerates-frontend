@@ -71,15 +71,19 @@ export const networkTools: readonly NetworkTool[] = [
     icon: 'router',
     accent: '#38bdf8',
     summary:
-      '面向华硕梅林 ARM64 路由器的轻量化单二进制透明代理与智能分流插件，集成 AnyConnect、三模式订阅分流与离线极简黑白 Web 控制台。',
+      '面向华硕梅林 ARM64 路由器的轻量化单二进制透明代理与智能分流插件，原生支持 AnyConnect、Shadowsocks（含 obfs 混淆）与 Trojan，集成三模式订阅分流与离线极简黑白 Web 控制台。',
     highlights: [
+      {
+        label: '协议与订阅',
+        detail: '原生支持 AnyConnect、Shadowsocks（含 obfs 混淆）与 Trojan 订阅及单节点导入',
+      },
       {
         label: '三模式分流',
         detail: '企业优先 · VPN订阅优先（支持自定义规则走 AnyConnect 与企业 DNS）· 仅分流',
       },
       {
         label: '自定义分流',
-        detail: '支持单条添加与 Clash YAML 批量导入、设备直连白名单与路由连通测速',
+        detail: '支持单条与 Clash YAML 规则批量导入、设备直连白名单与路由连通测速',
       },
       {
         label: '极简控制台',
