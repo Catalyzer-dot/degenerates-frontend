@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   GRID_SIZE,
   MOVE_ANIMATION_MS,
@@ -14,28 +14,20 @@ import {
 import type { Direction, TileEntity } from '../../utils/game2048'
 import styles from './Game2048.module.scss'
 
+type Game2048Theme = 'obsidian' | 'classic'
+
+interface ScorePopup {
+  id: number
+  delta: number
+}
+
+interface ScorePopupState {
+  prevScore: number
+  nextId: number
+  popups: ScorePopup[]
+}
+
 const GRID_CELLS = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => index)
-
-function getTileColor(value: number): string {
-  const colors: Record<number, string> = {
-    2: '#eee4da',
-    4: '#ede0c8',
-    8: '#f2b179',
-    16: '#f59563',
-    32: '#f67c5f',
-    64: '#f65e3b',
-    128: '#edcf72',
-    256: '#edcc61',
-    512: '#edc850',
-    1024: '#edc53f',
-    2048: '#edc22e',
-  }
-  return colors[value] || '#cdc1b4'
-}
-
-function getTileTextColor(value: number): string {
-  return value <= 4 ? '#776e65' : '#f9f6f2'
-}
 
 function mapKeyToDirection(key: string): Direction | null {
   switch (key) {
@@ -62,6 +54,31 @@ function mapKeyToDirection(key: string): Direction | null {
 
 export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [state, dispatch] = useReducer(game2048Reducer, undefined, () => initializeGame2048State())
+  const [theme, setTheme] = useState<Game2048Theme>('obsidian')
+  const [scorePopupState, setScorePopupState] = useState<ScorePopupState>(() => ({
+    prevScore: state.score,
+    nextId: 1,
+    popups: [],
+  }))
+
+  if (scorePopupState.prevScore !== state.score) {
+    const delta = state.score - scorePopupState.prevScore
+    setScorePopupState({
+      prevScore: state.score,
+      nextId: delta > 0 ? scorePopupState.nextId + 1 : scorePopupState.nextId,
+      popups:
+        delta > 0
+          ? [...scorePopupState.popups.slice(-2), { id: scorePopupState.nextId, delta }]
+          : [],
+    })
+  }
+
+  const removeScorePopup = useCallback((popupId: number) => {
+    setScorePopupState((prev) => ({
+      ...prev,
+      popups: prev.popups.filter((item) => item.id !== popupId),
+    }))
+  }, [])
 
   const stateRef = useRef(state)
   const onCloseRef = useRef(onClose)
@@ -213,6 +230,11 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     dispatch({ type: 'RESTART' })
   }
 
+  const handleThemeToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.blur()
+    setTheme((prev) => (prev === 'obsidian' ? 'classic' : 'obsidian'))
+  }
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isNavOrSpaceKey =
@@ -354,34 +376,73 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const canUndo = state.gameStarted && !isOverlayLocked(state) && state.history.length > 0
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.gameContainer}>
+    <div className={styles.overlay} data-theme={theme}>
+      <div className={styles.gameContainer} data-theme={theme}>
         <div className={styles.header}>
-          <h2>2048</h2>
-          <button
-            type="button"
-            onClick={handleCloseClick}
-            className={styles.closeBtn}
-            aria-label="关闭 2048"
-          >
-            ✕
-          </button>
+          <div className={styles.titleGroup}>
+            <h2>2048</h2>
+            <span className={styles.editionTag}>
+              {theme === 'obsidian' ? '暗夜流金' : '经典暖色'}
+            </span>
+          </div>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              onClick={handleThemeToggle}
+              className={styles.themeBtn}
+              aria-label={theme === 'obsidian' ? '切换为经典暖色主题' : '切换为暗夜流金主题'}
+              aria-pressed={theme === 'classic'}
+              title={theme === 'obsidian' ? '切换经典暖色' : '切换暗夜流金'}
+            >
+              <span className={styles.themeSwatch} aria-hidden="true" />
+              <span>{theme === 'obsidian' ? '经典' : '暗夜'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseClick}
+              className={styles.closeBtn}
+              aria-label="关闭 2048"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         <div className={styles.scoreBoard}>
-          <div className={styles.score}>得分: {state.score}</div>
-          <div className={`${styles.score} ${styles.bestScore}`}>最高分: {state.bestScore}</div>
-          <button
-            type="button"
-            onClick={handleUndoClick}
-            disabled={!canUndo}
-            className={styles.undoBtn}
-          >
-            撤销 ({state.history.length})
-          </button>
-          <button type="button" onClick={handleRestartClick} className={styles.restartBtn}>
-            重新开始
-          </button>
+          <div className={styles.scoreRow}>
+            <div className={styles.score}>
+              <span className={styles.scoreLabel}>得分</span>
+              <span className={styles.scoreValue}>{state.score}</span>
+              {scorePopupState.popups.map((popup) => (
+                <span
+                  key={popup.id}
+                  className={styles.scoreDelta}
+                  aria-hidden="true"
+                  onAnimationEnd={() => removeScorePopup(popup.id)}
+                >
+                  +{popup.delta}
+                </span>
+              ))}
+            </div>
+            <div className={`${styles.score} ${styles.bestScore}`}>
+              <span className={styles.scoreLabel}>最高分</span>
+              <span className={styles.scoreValue}>{state.bestScore}</span>
+            </div>
+          </div>
+
+          <div className={styles.actionRow}>
+            <button
+              type="button"
+              onClick={handleUndoClick}
+              disabled={!canUndo}
+              className={styles.undoBtn}
+            >
+              撤销 ({state.history.length})
+            </button>
+            <button type="button" onClick={handleRestartClick} className={styles.restartBtn}>
+              重新开始
+            </button>
+          </div>
         </div>
 
         <div ref={boardRef} className={styles.board}>
@@ -421,14 +482,7 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     } as React.CSSProperties
                   }
                 >
-                  <div
-                    className={tileClasses}
-                    data-value={tile.value}
-                    style={{
-                      backgroundColor: getTileColor(tile.value),
-                      color: getTileTextColor(tile.value),
-                    }}
-                  >
+                  <div className={tileClasses} data-value={tile.value}>
                     {tile.value}
                   </div>
                 </div>
@@ -452,6 +506,7 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           {state.showWinOverlay && !state.gameOver && (
             <div className={styles.messageOverlay}>
               <div className={styles.message}>
+                <p className={styles.milestoneBadge}>🏆 达成 2048 里程碑</p>
                 <h3>你赢了！</h3>
                 <p>达到了 {state.maxTile}！</p>
                 <button type="button" onClick={handleContinueClick} className={styles.continueBtn}>
@@ -480,8 +535,27 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         <div className={styles.controls}>
           <div className={styles.instructions}>
-            <p>🎮 方向键 / WASD / 滑动：移动方块</p>
-            <p>↩️ Z：撤销（最多 3 步） · 重新开始 · ESC：关闭</p>
+            <p className={styles.hintRow}>
+              <span className={styles.keyGroup}>
+                <kbd>↑</kbd>
+                <kbd>↓</kbd>
+                <kbd>←</kbd>
+                <kbd>→</kbd>
+              </span>
+              <span className={styles.hintSep}>/</span>
+              <kbd>WASD</kbd>
+              <span className={styles.hintSep}>/</span>
+              <span>滑动移动</span>
+            </p>
+            <p className={styles.hintRow}>
+              <kbd>Z</kbd>
+              <span>撤销（3 步）</span>
+              <span className={styles.hintDot} aria-hidden="true">
+                ·
+              </span>
+              <kbd>ESC</kbd>
+              <span>关闭</span>
+            </p>
           </div>
         </div>
       </div>
