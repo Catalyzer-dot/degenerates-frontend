@@ -22,6 +22,20 @@ function formatInviteCode(value: string): string {
   return compact.replace(/(.{4})/g, '$1-').replace(/-$/, '')
 }
 
+interface ScopedInviteState {
+  ownerUserId: string | null
+  invite: InviteCodeData | null
+  error: string | null
+  message: string | null
+}
+
+const EMPTY_INVITE_STATE: ScopedInviteState = {
+  ownerUserId: null,
+  invite: null,
+  error: null,
+  message: null,
+}
+
 function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
   const { isAuthenticated, user, isLoading, login, register, logout } = useAuth()
   const [authMode, setAuthMode] = useState<AuthMode>('login')
@@ -30,12 +44,16 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [inviteCode, setInviteCode] = useState('')
-  const [generatedInvite, setGeneratedInvite] = useState<InviteCodeData | null>(null)
-  const [inviteActionError, setInviteActionError] = useState<string | null>(null)
-  const [inviteActionMessage, setInviteActionMessage] = useState<string | null>(null)
+  const [inviteState, setInviteState] = useState<ScopedInviteState>(EMPTY_INVITE_STATE)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isGeneratingInvite, setIsGeneratingInvite] = useState(false)
+
+  const currentUserId = isAuthenticated ? (user?.id ?? null) : null
+  const isCurrentInviteOwner = currentUserId !== null && inviteState.ownerUserId === currentUserId
+  const generatedInvite = isCurrentInviteOwner ? inviteState.invite : null
+  const inviteActionError = isCurrentInviteOwner ? inviteState.error : null
+  const inviteActionMessage = isCurrentInviteOwner ? inviteState.message : null
 
   const resetMessages = () => {
     setError(null)
@@ -137,22 +155,36 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
   }
 
   const handleGenerateInviteCode = async () => {
-    setInviteActionError(null)
-    setInviteActionMessage(null)
+    const targetUserId = currentUserId
+    setInviteState((prev) => ({
+      ownerUserId: targetUserId,
+      invite: prev.ownerUserId === targetUserId ? prev.invite : null,
+      error: null,
+      message: null,
+    }))
     setIsGeneratingInvite(true)
 
     const result = await generateInviteCodeService()
 
     if (result.error) {
-      setInviteActionError(result.error)
+      setInviteState((prev) => ({
+        ownerUserId: targetUserId,
+        invite: prev.ownerUserId === targetUserId ? prev.invite : null,
+        error: result.error,
+        message: null,
+      }))
       setIsGeneratingInvite(false)
       return
     }
 
-    setGeneratedInvite(result.inviteCode)
-    setInviteActionMessage(
-      result.inviteCode?.reused_existing ? '已返回你今天尚未使用的邀请码。' : '今日邀请码已生成。'
-    )
+    setInviteState({
+      ownerUserId: targetUserId,
+      invite: result.inviteCode,
+      error: null,
+      message: result.inviteCode?.reused_existing
+        ? '已返回你今天尚未使用的邀请码。'
+        : '今日邀请码已生成。',
+    })
     setIsGeneratingInvite(false)
   }
 
@@ -161,20 +193,24 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
       return
     }
 
+    const targetUserId = currentUserId
     try {
       await navigator.clipboard.writeText(generatedInvite.code)
-      setInviteActionError(null)
-      setInviteActionMessage('邀请码已复制到剪贴板。')
+      setInviteState((prev) =>
+        prev.ownerUserId === targetUserId
+          ? { ...prev, error: null, message: '邀请码已复制到剪贴板。' }
+          : prev
+      )
     } catch (error) {
       console.error('[Auth] Failed to copy invite code:', error)
-      setInviteActionError('复制失败，请手动复制邀请码')
+      setInviteState((prev) =>
+        prev.ownerUserId === targetUserId ? { ...prev, error: '复制失败，请手动复制邀请码' } : prev
+      )
     }
   }
 
   const handleLogout = async () => {
-    setGeneratedInvite(null)
-    setInviteActionError(null)
-    setInviteActionMessage(null)
+    setInviteState(EMPTY_INVITE_STATE)
     await logout()
   }
 

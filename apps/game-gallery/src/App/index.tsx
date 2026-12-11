@@ -586,11 +586,16 @@ function HomePage() {
         return
       }
 
+      const requestId = libraryRequestRef.current
       setIsLoadingMore(true)
 
       try {
         const nextPage = currentPage + 1
         const result = await loadGamesByStatus(status, nextPage)
+
+        if (libraryRequestRef.current !== requestId) {
+          return
+        }
 
         setGames((prevGames) => {
           const existingIds = new Set(prevGames.map((g) => g.id))
@@ -600,9 +605,13 @@ function HomePage() {
         setPage(nextPage)
         setHasMore(result.hasMore)
       } catch (error) {
-        console.error('加载更多游戏失败:', error)
+        if (libraryRequestRef.current === requestId) {
+          console.error('加载更多游戏失败:', error)
+        }
       } finally {
-        setIsLoadingMore(false)
+        if (libraryRequestRef.current === requestId) {
+          setIsLoadingMore(false)
+        }
       }
     },
     [

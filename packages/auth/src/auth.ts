@@ -146,6 +146,23 @@ function notifyListeners(): void {
   }
 }
 
+function ensureBroadcastChannel(): BroadcastChannel | null {
+  if (broadcastChannel) {
+    return broadcastChannel
+  }
+  if (typeof BroadcastChannel === 'undefined') {
+    return null
+  }
+  try {
+    broadcastChannel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL)
+    broadcastChannel.addEventListener('message', handleBroadcastMessage)
+  } catch (error) {
+    console.error('[Auth] Failed to create BroadcastChannel:', error)
+    broadcastChannel = null
+  }
+  return broadcastChannel
+}
+
 function broadcastAuthChange(reason: AuthChangeReason): void {
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
     isDispatchingLocalEvent = true
@@ -158,10 +175,11 @@ function broadcastAuthChange(reason: AuthChangeReason): void {
     }
   }
 
-  if (broadcastChannel) {
+  const channel = ensureBroadcastChannel()
+  if (channel) {
     try {
       const message: AuthBroadcastMessage = { type: 'auth-change', reason }
-      broadcastChannel.postMessage(message)
+      channel.postMessage(message)
     } catch (error) {
       console.error('[Auth] Failed to post BroadcastChannel message:', error)
     }
@@ -319,15 +337,7 @@ function attachGlobalListeners(): void {
     document.addEventListener('visibilitychange', handleVisibilityChange)
   }
 
-  if (typeof BroadcastChannel !== 'undefined') {
-    try {
-      broadcastChannel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL)
-      broadcastChannel.addEventListener('message', handleBroadcastMessage)
-    } catch (error) {
-      console.error('[Auth] Failed to create BroadcastChannel:', error)
-      broadcastChannel = null
-    }
-  }
+  ensureBroadcastChannel()
 }
 
 function saveAuthData(
@@ -352,11 +362,16 @@ function saveAuthData(
   const wasSame =
     currentSnapshot.token === normalizedToken && isSameUser(currentSnapshot.user, normalizedUser)
 
+  const serializedUser = JSON.stringify(normalizedUser)
   const storage = getStorage()
   if (storage) {
     try {
-      storage.setItem(TOKEN_KEY, normalizedToken)
-      storage.setItem(USER_KEY, JSON.stringify(normalizedUser))
+      if (storage.getItem(TOKEN_KEY) !== normalizedToken) {
+        storage.setItem(TOKEN_KEY, normalizedToken)
+      }
+      if (storage.getItem(USER_KEY) !== serializedUser) {
+        storage.setItem(USER_KEY, serializedUser)
+      }
     } catch (error) {
       console.error('[Auth] Failed to persist auth data:', error)
     }
@@ -410,8 +425,7 @@ function clearAuthData(): void {
 }
 
 function handleUnauthorized(failedToken?: string | null): void {
-  ensureHydrated()
-  const currentToken = currentSnapshot.token
+  const { token: currentToken } = syncAuthFromStorage()
 
   if (failedToken !== undefined) {
     const normalizedFailed = normalizeToken(failedToken)
@@ -424,7 +438,10 @@ function handleUnauthorized(failedToken?: string | null): void {
 }
 
 async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const headers = new Headers(init?.headers)
+  const baseHeaders =
+    init?.headers ??
+    (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined)
+  const headers = new Headers(baseHeaders)
   let usedToken: string | null = null
 
   const existingAuth = headers.get('Authorization')
@@ -468,6 +485,7 @@ async function verifySession(options?: { force?: boolean }): Promise<User | null
   if (
     !options?.force &&
     lastVerifiedToken === token &&
+    currentSnapshot.user !== null &&
     Date.now() - lastVerifiedAt < VERIFY_THROTTLE_MS
   ) {
     if (updateSnapshot(currentSnapshot.token, currentSnapshot.user, false)) {
@@ -496,7 +514,7 @@ async function verifySession(options?: { force?: boolean }): Promise<User | null
         },
       })
 
-      if (getToken() !== targetToken) {
+      if (syncAuthFromStorage().token !== targetToken) {
         return currentSnapshot.user
       }
 
@@ -511,6 +529,11 @@ async function verifySession(options?: { force?: boolean }): Promise<User | null
       }
 
       const payload = (await response.json()) as Partial<CurrentUserResponse>
+
+      if (syncAuthFromStorage().token !== targetToken) {
+        return currentSnapshot.user
+      }
+
       const userData = payload?.data
 
       if (userData?.is_active === false) {
@@ -535,9 +558,9 @@ async function verifySession(options?: { force?: boolean }): Promise<User | null
       if (verifyInFlight === run) {
         verifyInFlight = null
         verifyInFlightToken = null
-      }
-      if (updateSnapshot(currentSnapshot.token, currentSnapshot.user, false)) {
-        notifyListeners()
+        if (updateSnapshot(currentSnapshot.token, currentSnapshot.user, false)) {
+          notifyListeners()
+        }
       }
     }
   })()
@@ -739,10 +762,11 @@ async function generateInviteCode(): Promise<InviteCodeActionResult> {
 }
 
 async function logout(): Promise<boolean> {
-  const token = getToken()
+  const token = syncAuthFromStorage().token
+  clearAuthInternal('logout')
 
-  try {
-    if (token) {
+  if (token) {
+    try {
       const response = await fetch(AUTH_LOGOUT_API, {
         method: 'POST',
         headers: {
@@ -753,14 +777,12 @@ async function logout(): Promise<boolean> {
       if (!response.ok) {
         console.error(`[Auth] Failed to logout: ${response.status} ${response.statusText}`)
       }
+    } catch (error) {
+      console.error('[Auth] Error during logout:', error)
     }
-  } catch (error) {
-    console.error('[Auth] Error during logout:', error)
-  } finally {
-    clearAuthInternal('logout')
-    console.log('[Auth] Logout successful, token cleared')
   }
 
+  console.log('[Auth] Logout successful, token cleared')
   return true
 }
 

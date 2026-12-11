@@ -245,8 +245,8 @@ export default function Detail({ code }: Props) {
   }, [code])
 
   useEffect(() => {
+    setIsTracked(false)
     if (!isAuthenticated) {
-      setIsTracked(false)
       return
     }
 

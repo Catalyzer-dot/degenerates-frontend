@@ -23,6 +23,7 @@ export default function Home() {
   })
   const headerRef = useRef<HTMLElement>(null)
   const loadRequestRef = useRef(0)
+  const loadedUserIdRef = useRef<string | null>(null)
   const [headerHidden, setHeaderHidden] = useState(false)
   const lastScrollY = useRef(0)
 
@@ -62,10 +63,17 @@ export default function Home() {
     loadRequestRef.current = requestId
 
     if (!isAuthenticated) {
+      loadedUserIdRef.current = null
       setWatchlist([])
       setPortfolio(null)
       setAuthRequired(!isInitializing)
       return
+    }
+
+    // 切换登录账号时先清空上一账号内存数据，避免慢网重拉期间短暂残留
+    if (loadedUserIdRef.current !== null && loadedUserIdRef.current !== userId) {
+      setWatchlist([])
+      setPortfolio(null)
     }
 
     try {
@@ -74,22 +82,24 @@ export default function Home() {
         loadFundPortfolio(),
       ])
       if (loadRequestRef.current !== requestId) return
+      loadedUserIdRef.current = userId
       setWatchlist(nextWatchlist)
       setPortfolio(nextPortfolio)
       setAuthRequired(false)
     } catch (error) {
       if (loadRequestRef.current !== requestId) return
+      loadedUserIdRef.current = null
       setWatchlist([])
       setPortfolio(null)
       setAuthRequired(isUnauthorizedError(error))
     }
-  }, [isAuthenticated, isInitializing])
+  }, [isAuthenticated, isInitializing, userId])
 
   useEffect(() => {
     // 登录态或当前账号变化时自动拉取或清空清单；setState 在异步 reload 内部，可接受
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload()
-  }, [reload, userId])
+  }, [reload])
 
   useEffect(() => {
     window.localStorage.setItem(ADVANCED_POSITION_KEY, showAdvancedPosition ? '1' : '0')

@@ -104,9 +104,9 @@ export const GAMES_SEARCH_API = `${API_BASE_URL}/api/games/search`
 // ==================== User Game API ====================
 
 /**
- * 获取当前用户的游戏库（需认证，使用 Cookie）
+ * 获取当前用户的游戏库（需认证，使用 Bearer Token）
  * 用于获取用户的所有游戏及其状态（playing/queueing/completion）和置顶信息
- * @requires Session Token (自动通过 Cookie 携带)
+ * @requires Session Token（通过 Authorization: Bearer 头携带）
  * @returns 返回用户游戏列表,包含游戏状态和置顶标记
  */
 export const USER_GAMES_API = `${API_BASE_URL}/api/users/me/games`

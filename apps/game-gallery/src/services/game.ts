@@ -199,7 +199,7 @@ class GameService {
   }
 
   /**
-   * 创建新游戏（需认证，Session Token 通过 Cookie 自动携带）
+   * 创建新游戏（需认证，由 authFetch 自动注入 Bearer Token）
    * @param params - 游戏创建参数
    * @returns 成功时返回创建的游戏 ID 等信息，失败时返回 null
    */
@@ -260,7 +260,7 @@ class GameService {
   }
 
   /**
-   * 更新游戏信息（需认证，Session Token 通过 Cookie 自动携带）
+   * 更新游戏信息（需认证，由 authFetch 自动注入 Bearer Token）
    * @param gameId - 游戏 ID (UUID)
    * @param updates - 要更新的字段
    * @returns 成功时返回更新消息，失败时返回 null
@@ -326,7 +326,7 @@ class GameService {
   }
 
   /**
-   * 删除游戏（需认证，Session Token 通过 Cookie 自动携带）
+   * 删除游戏（需认证，由 authFetch 自动注入 Bearer Token）
    * @param gameId - 游戏 ID (UUID)
    * @returns 成功返回 true，失败返回 false
    */
