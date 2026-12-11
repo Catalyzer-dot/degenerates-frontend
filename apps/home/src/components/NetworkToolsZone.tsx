@@ -1,28 +1,10 @@
-import type { CSSProperties, MouseEvent } from 'react'
+import type { CSSProperties } from 'react'
 import {
   NETWORK_TOOLS_SECTION,
   networkTools,
   type NetworkTool,
   type NetworkToolIconKind,
 } from '../data/networkTools'
-import { HOME_PATH } from '../routes'
-
-function BackArrowIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
-    </svg>
-  )
-}
 
 function RouterIcon() {
   return (
@@ -74,7 +56,7 @@ function LockIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -103,7 +85,7 @@ function DownloadIcon() {
   )
 }
 
-function ExternalLinkIcon() {
+function ExternalArrowIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -114,9 +96,8 @@ function ExternalLinkIcon() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M15 3h6v6" />
-      <path d="M10 14 21 3" />
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <path d="M7 17 17 7" />
+      <path d="M8 7h9v9" />
     </svg>
   )
 }
@@ -153,71 +134,66 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
 
       <p className="tool-summary">{tool.summary}</p>
 
-      <div className="tool-actions">
-        <div className="tool-action-group">
-          {tool.downloads.map((download) => (
-            <a
-              key={download.id}
-              href={download.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={download.filename}
-              className={`tool-action-btn${download.recommended ? ' tool-action-btn-primary' : ''}`}
-            >
-              <DownloadIcon />
-              <span>{download.label}</span>
-              {download.recommended && <span className="tool-recommended-badge">推荐</span>}
-            </a>
-          ))}
-        </div>
+      <div className="tool-downloads">
+        {tool.downloads.map((download) => (
+          <a
+            key={download.id}
+            href={download.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={download.filename}
+            className={`tool-action-btn${
+              download.recommended ? ' tool-action-btn-primary' : ' tool-action-btn-secondary'
+            }`}
+          >
+            <DownloadIcon />
+            <span>{download.label}</span>
+            {download.recommended && <span className="tool-recommended-badge">推荐</span>}
+          </a>
+        ))}
+      </div>
 
-        <div className="tool-action-group">
+      <div className="tool-meta-footer">
+        <div className="tool-doc-links">
           {tool.repoLinks.map((link) => (
             <a
               key={link.id}
               href={link.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="tool-action-link"
+              className="tool-doc-link"
             >
               <span>{link.label}</span>
-              {link.badge && <span className="tool-action-badge">{link.badge}</span>}
-              <ExternalLinkIcon />
+              {link.badge && (
+                <>
+                  <span className="tool-doc-dot" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="tool-version-badge">{link.badge}</span>
+                </>
+              )}
+              <ExternalArrowIcon />
             </a>
           ))}
         </div>
-      </div>
 
-      <p className="tool-footnote">
-        <LockIcon />
-        <span>{tool.privateRepoNotice}</span>
-      </p>
+        <p className="tool-footnote">
+          <LockIcon />
+          <span>{tool.privateRepoNotice}</span>
+        </p>
+      </div>
     </article>
   )
 }
 
-export interface NetworkToolsZoneProps {
-  onNavigateHome?: (event: MouseEvent<HTMLAnchorElement>) => void
-}
-
-export function NetworkToolsZone({ onNavigateHome }: NetworkToolsZoneProps) {
+export function NetworkToolsZone() {
   return (
-    <section className="network-zone" aria-labelledby="network-tools-heading">
-      <div className="subpage-topbar">
-        <a href={HOME_PATH} className="subpage-back-link" onClick={onNavigateHome}>
-          <BackArrowIcon />
-          <span>返回首页</span>
-        </a>
-        <span className="subpage-brand">Degenerates</span>
-      </div>
-
+    <section className="network-zone" lang="zh-CN" aria-labelledby="network-tools-heading">
       <header className="zone-header">
-        <div className="zone-title-group">
-          <span className="zone-eyebrow">{NETWORK_TOOLS_SECTION.eyebrow}</span>
-          <h1 id="network-tools-heading" className="zone-title">
-            {NETWORK_TOOLS_SECTION.title}
-          </h1>
-        </div>
+        <span className="zone-eyebrow">{NETWORK_TOOLS_SECTION.eyebrow}</span>
+        <h1 id="network-tools-heading" className="zone-title">
+          {NETWORK_TOOLS_SECTION.title}
+        </h1>
         <p className="zone-subtitle">{NETWORK_TOOLS_SECTION.subtitle}</p>
       </header>
 

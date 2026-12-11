@@ -23,6 +23,23 @@ function resolveHref(path: string): string {
   return path
 }
 
+function BackArrowIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
+    </svg>
+  )
+}
+
 const apps = [
   {
     title: 'Game Gallery',
@@ -33,13 +50,15 @@ const apps = [
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
         aria-hidden="true"
       >
         <path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" />
       </svg>
     ),
-    color: '#6366f1',
+    color: '#818cf8',
     isSubpage: false,
   },
   {
@@ -51,14 +70,16 @@ const apps = [
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
         aria-hidden="true"
       >
         <path d="M3 3v18h18" />
         <path d="m19 9-5 5-4-4-3 3" />
       </svg>
     ),
-    color: '#10b981',
+    color: '#34d399',
     isSubpage: false,
   },
   {
@@ -70,7 +91,7 @@ const apps = [
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
@@ -88,6 +109,7 @@ const apps = [
 
 export default function App() {
   const [route, setRoute] = useState<HomeRoute>(() => resolveHomeRoute(window.location.pathname))
+  const isSubpage = route === 'network-tools'
 
   useEffect(() => {
     const handlePopState = () => {
@@ -101,9 +123,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    document.title =
-      route === 'network-tools' ? `${NETWORK_TOOLS_SECTION.title} · Degenerates` : 'Degenerates'
-  }, [route])
+    document.title = isSubpage ? `${NETWORK_TOOLS_SECTION.title} · Degenerates` : 'Degenerates'
+  }, [isSubpage])
 
   const navigateTo = (targetPath: string, event: MouseEvent<HTMLAnchorElement>) => {
     if (!shouldInterceptNavigation(event)) {
@@ -119,55 +140,79 @@ export default function App() {
   }
 
   return (
-    <div className={`page${route === 'network-tools' ? ' page-subpage' : ''}`}>
-      <div className="settings-corner">
-        <SettingsButton>
-          <LoginButton mode="full" />
-        </SettingsButton>
-      </div>
+    <div className={`page${isSubpage ? ' page-subpage' : ''}`}>
+      <header className="site-topbar">
+        <div className="site-topbar-inner">
+          <div className="site-topbar-left">
+            {isSubpage && (
+              <>
+                <a
+                  href={HOME_PATH}
+                  className="topbar-back-link"
+                  onClick={(event) => navigateTo(HOME_PATH, event)}
+                >
+                  <BackArrowIcon />
+                  <span>返回首页</span>
+                </a>
+                <span className="topbar-divider" aria-hidden="true" />
+                <span className="topbar-brand">Degenerates</span>
+              </>
+            )}
+          </div>
 
-      {route === 'network-tools' ? (
+          <div className="site-topbar-right">
+            <SettingsButton>
+              <LoginButton mode="full" />
+            </SettingsButton>
+          </div>
+        </div>
+      </header>
+
+      {isSubpage ? (
         <main className="subpage-content">
-          <NetworkToolsZone onNavigateHome={(event) => navigateTo(HOME_PATH, event)} />
+          <NetworkToolsZone />
         </main>
       ) : (
-        <>
-          <header className="hero">
-            <h1 className="title">Degenerates</h1>
+        <main className="home-content">
+          <section className="hero" aria-labelledby="home-title">
+            <h1 id="home-title" className="title">
+              Degenerates
+            </h1>
             <p className="subtitle">A collection of tools built for fun.</p>
-          </header>
+          </section>
 
-          <main className="home-content">
-            <nav className="grid" aria-label="Applications">
-              {apps.map((app) => (
-                <a
-                  key={app.href}
-                  href={resolveHref(app.href)}
-                  className="card"
-                  style={{ '--accent': app.color } as CSSProperties}
-                  onClick={app.isSubpage ? (event) => navigateTo(app.href, event) : undefined}
-                >
+          <nav className="grid" aria-label="Applications">
+            {apps.map((app) => (
+              <a
+                key={app.href}
+                href={resolveHref(app.href)}
+                className="card"
+                style={{ '--accent': app.color } as CSSProperties}
+                onClick={app.isSubpage ? (event) => navigateTo(app.href, event) : undefined}
+              >
+                <div className="card-header">
                   <div className="card-icon">{app.icon}</div>
-                  <div className="card-body">
-                    <h2>{app.title}</h2>
-                    <p>{app.description}</p>
-                  </div>
-                  <div className="card-arrow">
+                  <span className="card-arrow" aria-hidden="true">
                     <svg
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="2"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                       aria-hidden="true"
                     >
-                      <path d="M5 12h14M12 5l7 7-7 7" />
+                      <path d="M5 12h14" />
+                      <path d="m13 6 6 6-6 6" />
                     </svg>
-                  </div>
-                </a>
-              ))}
-            </nav>
-          </main>
-        </>
+                  </span>
+                </div>
+                <h2 className="card-title">{app.title}</h2>
+                <p className="card-description">{app.description}</p>
+              </a>
+            ))}
+          </nav>
+        </main>
       )}
 
       <footer className="footer">
