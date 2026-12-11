@@ -1,67 +1,91 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Godot 4.3 塔防游戏 - 单线程 Web 导出脚本（跨平台相对路径）
+set -euo pipefail
 
-# Godot塔防游戏 - 导出并部署到GitHub Pages
-set -e
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PROJECT_DIR="$SCRIPT_DIR"
+EXPORT_DIR="$REPO_ROOT/apps/game-gallery/public/godot-tower-defense"
+GODOT_BIN="${GODOT_BIN:-godot}"
 
-echo "=== Godot塔防游戏部署脚本 ==="
+echo "=== Godot 塔防游戏 Web 导出脚本 ==="
+echo "项目目录: $PROJECT_DIR"
+echo "导出目录: $EXPORT_DIR"
+echo "Godot 命令: $GODOT_BIN"
 echo ""
 
-# 配置
-GODOT_BIN="/Users/zhaoyang/github/degenerates-frontend/godot-editor/Godot.app/Contents/MacOS/Godot"
-PROJECT_DIR="/Users/zhaoyang/github/degenerates-frontend/godot-tower-defense"
-EXPORT_DIR="/Users/zhaoyang/github/degenerates-frontend/web/public/godot-tower-defense"
-TEMPLATE_DIR="/Users/zhaoyang/Library/Application Support/Godot/export_templates/4.3.stable"
-
-# 1. 检查导出模板
-echo "1. 检查导出模板..."
-if [ ! -d "$TEMPLATE_DIR" ] || [ ! -f "$TEMPLATE_DIR/web_nothreads_release.zip" ]; then
-    echo "  ❌ 导出模板未安装或不完整"
-    echo "  请先运行: open $GODOT_BIN 并从编辑器中下载Web导出模板"
-    exit 1
+if ! command -v "$GODOT_BIN" >/dev/null 2>&1 && [ ! -x "$GODOT_BIN" ]; then
+  echo "❌ 未找到 Godot 4.3 可执行文件：$GODOT_BIN"
+  echo "请安装 Godot 4.3 并加入 PATH，或设置 GODOT_BIN=/path/to/godot"
+  exit 1
 fi
-echo "  ✓ 导出模板已安装"
 
-# 2. 清理旧文件
-echo "2. 清理旧的导出文件..."
-rm -rf "$EXPORT_DIR"
+# 1. 检测导出模板目录（兼容 macOS / Linux / Windows Git Bash）
+TEMPLATE_DIR="${GODOT_TEMPLATE_DIR:-}"
+if [ -z "$TEMPLATE_DIR" ]; then
+  case "$(uname -s)" in
+    Darwin)
+      TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.3.stable"
+      ;;
+    MINGW*|MSYS*|CYGWIN*)
+      TEMPLATE_DIR="${APPDATA:-$HOME/AppData/Roaming}/Godot/export_templates/4.3.stable"
+      ;;
+    *)
+      TEMPLATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.3.stable"
+      ;;
+  esac
+fi
+
+echo "1. 检查导出模板 ($TEMPLATE_DIR)..."
+if [ ! -f "$TEMPLATE_DIR/web_nothreads_release.zip" ]; then
+  echo "❌ 缺少单线程 Web 导出模板：$TEMPLATE_DIR/web_nothreads_release.zip"
+  echo "请在 Godot 4.3 编辑器安装 4.3.stable 导出模板，或设置 GODOT_TEMPLATE_DIR。"
+  exit 1
+fi
+echo "✓ 导出模板已就绪"
+
+# 2. 备份自定义宿主桥接 index.html（如果存在）并清理旧产物
+echo "2. 准备导出目录..."
 mkdir -p "$EXPORT_DIR"
-echo "  ✓ 目录已准备"
-
-# 3. 导出Web版本
-echo "3. 导出Godot项目为Web..."
-cd "$PROJECT_DIR"
-"$GODOT_BIN" --headless --export-release "Web" "$EXPORT_DIR/index.html" 2>&1 | grep -v "reimport"
-if [ $? -eq 0 ]; then
-    echo "  ✓ 导出成功"
-else
-    echo "  ❌ 导出失败"
-    exit 1
+BACKUP_HTML=""
+if [ -f "$EXPORT_DIR/index.html" ]; then
+  BACKUP_HTML="$(mktemp)"
+  cp "$EXPORT_DIR/index.html" "$BACKUP_HTML"
 fi
+
+# 3. 执行单线程 Web 导出
+echo "3. 执行 Godot --headless --export-release Web..."
+(
+  cd "$PROJECT_DIR"
+  "$GODOT_BIN" --headless --export-release "Web" "$EXPORT_DIR/index.html"
+)
 
 # 4. 验证导出文件
-echo "4. 验证导出文件..."
-if [ -f "$EXPORT_DIR/index.html" ] && [ -f "$EXPORT_DIR/index.wasm" ]; then
-    echo "  ✓ 导出文件完整"
-    ls -lh "$EXPORT_DIR"
-else
-    echo "  ❌ 导出文件不完整"
-    exit 1
+echo "4. 验证导出产物..."
+if [ ! -f "$EXPORT_DIR/index.html" ] || [ ! -f "$EXPORT_DIR/index.wasm" ] || [ ! -f "$EXPORT_DIR/index.pck" ]; then
+  echo "❌ 导出产物不完整"
+  [ -n "$BACKUP_HTML" ] && rm -f "$BACKUP_HTML"
+  exit 1
 fi
 
-# 5. 提交到Git
-echo "5. 提交更改到Git..."
-cd /Users/zhaoyang/github/degenerates-frontend
-git add web/public/godot-tower-defense/
-git add godot-tower-defense/
-git status
+if [ -n "$BACKUP_HTML" ]; then
+  PCK_SIZE="$(wc -c < "$EXPORT_DIR/index.pck" | tr -d ' ')"
+  WASM_SIZE="$(wc -c < "$EXPORT_DIR/index.wasm" | tr -d ' ')"
+  if grep -q "godot-td:ready" "$BACKUP_HTML"; then
+    cp "$BACKUP_HTML" "$EXPORT_DIR/index.html"
+    node -e "
+      const fs = require('fs');
+      const p = process.argv[1];
+      let html = fs.readFileSync(p, 'utf8');
+      html = html.replace(/\"index\\.pck\":\\d+/, '\"index.pck\":' + process.argv[2]);
+      html = html.replace(/\"index\\.wasm\":\\d+/, '\"index.wasm\":' + process.argv[3]);
+      fs.writeFileSync(p, html);
+    " "$EXPORT_DIR/index.html" "$PCK_SIZE" "$WASM_SIZE"
+    echo "✓ 已保留宿主桥接 index.html 并同步 fileSizes (pck=$PCK_SIZE, wasm=$WASM_SIZE)"
+  fi
+  rm -f "$BACKUP_HTML"
+fi
 
+ls -lh "$EXPORT_DIR"
 echo ""
-echo "=== 部署准备完成 ==="
-echo ""
-echo "接下来请执行："
-echo "  cd /Users/zhaoyang/github/degenerates-frontend"
-echo "  git commit -m '新增Godot塔防游戏'"
-echo "  git push"
-echo ""
-echo "推送后，游戏将在以下地址可用："
-echo "  https://catalyzer-dot.github.io/degenerates-frontend/godot-tower-defense/"
+echo "=== 导出完成 ==="

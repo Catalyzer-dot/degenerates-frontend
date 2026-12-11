@@ -254,3 +254,63 @@ export function writeMiniGameHighScore(gameId: MiniGameId, score: number): numbe
     return current
   }
 }
+
+export interface StandaloneGameMeta {
+  id: 'godot-tower-defense'
+  route: '/tower-defense'
+  name: string
+  description: string
+  category: MiniGameCategory
+  categoryLabel: string
+  engineBadge: string
+  accent: string
+  accentSecondary: string
+  accentRgb: string
+  scoreKeys: readonly string[]
+}
+
+export const GODOT_TOWER_DEFENSE_META: StandaloneGameMeta = {
+  id: 'godot-tower-defense',
+  route: '/tower-defense',
+  name: '塔防 · Godot 引擎版',
+  description: 'Godot 4.3 Web/WASM 引擎驱动：3 类防御塔三阶升级、10 波攻防与倍速战术推演',
+  category: 'strategy',
+  categoryLabel: '策略',
+  engineBadge: 'Godot 4.3 · WebGL',
+  accent: '#2dd4bf',
+  accentSecondary: '#38bdf8',
+  accentRgb: '45, 212, 191',
+  scoreKeys: ['minigame_highscore_godot_tower', 'godot_tower_defense_highscore'],
+}
+
+export function readGodotTowerDefenseHighScore(): number | null {
+  if (typeof window === 'undefined') return null
+  let best: number | null = null
+  for (const key of GODOT_TOWER_DEFENSE_META.scoreKeys) {
+    try {
+      const value = parsePositiveScore(window.localStorage.getItem(key))
+      if (value !== null && (best === null || value > best)) {
+        best = value
+      }
+    } catch {
+      return best
+    }
+  }
+  return best
+}
+
+export function writeGodotTowerDefenseHighScore(score: number): number | null {
+  if (typeof window === 'undefined' || !Number.isFinite(score) || score <= 0) return null
+  const normalized = Math.floor(score)
+  const current = readGodotTowerDefenseHighScore()
+  if (current !== null && normalized <= current) {
+    return current
+  }
+  const primaryKey = GODOT_TOWER_DEFENSE_META.scoreKeys[0]
+  try {
+    window.localStorage.setItem(primaryKey, String(normalized))
+    return normalized
+  } catch {
+    return current
+  }
+}

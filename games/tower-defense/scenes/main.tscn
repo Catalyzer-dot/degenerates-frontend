@@ -2,27 +2,35 @@
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/tower_slot.tscn" id="3"]
 
 [sub_resource type="Curve2D" id="curve_1"]
 _data = {
 "points": PackedVector2Array(0, 0, 0, 0, 50, 100, 0, 0, 0, 0, 300, 100, 0, 0, 0, 0, 300, 400, 0, 0, 0, 0, 600, 400, 0, 0, 0, 0, 600, 200, 0, 0, 0, 0, 750, 200)
 }
 
-[sub_resource type="CircleShape2D" id="circle_1"]
-radius = 30.0
-
 [sub_resource type="Environment" id="environment_1"]
 background_mode = 3
-background_color = Color(0.15, 0.15, 0.2, 1)
+background_color = Color(0.12, 0.12, 0.18, 1)
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
 
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(400, 300)
+enabled = true
+
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("environment_1")
 
+[node name="OuterBackdrop" type="Polygon2D" parent="."]
+z_index = -5
+color = Color(0.11, 0.11, 0.16, 1)
+polygon = PackedVector2Array(-1600, -1200, 2400, -1200, 2400, 1800, -1600, 1800)
+
 [node name="Background" type="Polygon2D" parent="."]
-color = Color(0.2, 0.18, 0.28, 1)
+z_index = -3
+color = Color(0.18, 0.17, 0.26, 1)
 polygon = PackedVector2Array(0, 0, 800, 0, 800, 600, 0, 600)
 
 [node name="Path2D" type="Path2D" parent="."]
@@ -51,18 +59,14 @@ round_precision = 16
 sharp_limit = 4.0
 z_index = -1
 
-[node name="PathFollow2D" type="PathFollow2D" parent="Path2D"]
-
 [node name="SpawnPoint" type="Marker2D" parent="."]
 position = Vector2(50, 100)
 
 [node name="SpawnCircle" type="Polygon2D" parent="SpawnPoint"]
-visible = false
-color = Color(0.3, 0.7, 0.4, 0.9)
+color = Color(0.3, 0.75, 0.45, 0.9)
 polygon = PackedVector2Array(0, -18, 5, -17, 9, -15, 13, -12, 15, -9, 17, -5, 18, 0, 17, 5, 15, 9, 13, 12, 9, 15, 5, 17, 0, 18, -5, 17, -9, 15, -13, 12, -15, 9, -17, 5, -18, 0, -17, -5, -15, -9, -13, -12, -9, -15, -5, -17)
 
 [node name="SpawnOutline" type="Line2D" parent="SpawnPoint"]
-visible = false
 points = PackedVector2Array(0, -18, 5, -17, 9, -15, 13, -12, 15, -9, 17, -5, 18, 0, 17, 5, 15, 9, 13, 12, 9, 15, 5, 17, 0, 18, -5, 17, -9, 15, -13, 12, -15, 9, -17, 5, -18, 0, -17, -5, -15, -9, -13, -12, -9, -15, -5, -17, 0, -18)
 width = 2.0
 default_color = Color(0.2, 0.5, 0.3, 1)
@@ -79,94 +83,28 @@ polygon = PackedVector2Array(0, 20, -2, 17, -4, 14, -6, 11, -8, 8, -10, 5, -12, 
 
 [node name="TowerSlots" type="Node2D" parent="."]
 
-[node name="Slot1" type="Area2D" parent="TowerSlots"]
+[node name="Slot1" parent="TowerSlots" instance=ExtResource("3")]
 position = Vector2(150, 250)
 
-[node name="Sprite2D" type="Polygon2D" parent="TowerSlots/Slot1"]
-color = Color(0.25, 0.35, 0.45, 0.5)
-polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
-
-[node name="Indicator" type="Polygon2D" parent="TowerSlots/Slot1"]
-modulate = Color(1, 1, 1, 0.3)
-color = Color(0.4, 0.75, 0.65, 0.6)
-polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TowerSlots/Slot1"]
-shape = SubResource("circle_1")
-
-[node name="Slot2" type="Area2D" parent="TowerSlots"]
+[node name="Slot2" parent="TowerSlots" instance=ExtResource("3")]
 position = Vector2(400, 200)
 
-[node name="Sprite2D" type="Polygon2D" parent="TowerSlots/Slot2"]
-color = Color(0.25, 0.35, 0.45, 0.5)
-polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
+[node name="Slot3" parent="TowerSlots" instance=ExtResource("3")]
+position = Vector2(220, 440)
 
-[node name="Indicator" type="Polygon2D" parent="TowerSlots/Slot2"]
-modulate = Color(1, 1, 1, 0.3)
-color = Color(0.4, 0.75, 0.65, 0.6)
-polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+[node name="Slot4" parent="TowerSlots" instance=ExtResource("3")]
+position = Vector2(480, 480)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TowerSlots/Slot2"]
-shape = SubResource("circle_1")
-
-[node name="Slot3" type="Area2D" parent="TowerSlots"]
-position = Vector2(230, 500)
-
-[node name="Sprite2D" type="Polygon2D" parent="TowerSlots/Slot3"]
-color = Color(0.25, 0.35, 0.45, 0.5)
-polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
-
-[node name="Indicator" type="Polygon2D" parent="TowerSlots/Slot3"]
-modulate = Color(1, 1, 1, 0.3)
-color = Color(0.4, 0.75, 0.65, 0.6)
-polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TowerSlots/Slot3"]
-shape = SubResource("circle_1")
-
-[node name="Slot4" type="Area2D" parent="TowerSlots"]
-position = Vector2(500, 500)
-
-[node name="Sprite2D" type="Polygon2D" parent="TowerSlots/Slot4"]
-color = Color(0.25, 0.35, 0.45, 0.5)
-polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
-
-[node name="Indicator" type="Polygon2D" parent="TowerSlots/Slot4"]
-modulate = Color(1, 1, 1, 0.3)
-color = Color(0.4, 0.75, 0.65, 0.6)
-polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TowerSlots/Slot4"]
-shape = SubResource("circle_1")
-
-[node name="Slot5" type="Area2D" parent="TowerSlots"]
+[node name="Slot5" parent="TowerSlots" instance=ExtResource("3")]
 position = Vector2(700, 330)
 
-[node name="Sprite2D" type="Polygon2D" parent="TowerSlots/Slot5"]
-color = Color(0.25, 0.35, 0.45, 0.5)
-polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
-
-[node name="Indicator" type="Polygon2D" parent="TowerSlots/Slot5"]
-modulate = Color(1, 1, 1, 0.3)
-color = Color(0.4, 0.75, 0.65, 0.6)
-polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TowerSlots/Slot5"]
-shape = SubResource("circle_1")
-
-[node name="Slot6" type="Area2D" parent="TowerSlots"]
+[node name="Slot6" parent="TowerSlots" instance=ExtResource("3")]
 position = Vector2(680, 100)
 
-[node name="Sprite2D" type="Polygon2D" parent="TowerSlots/Slot6"]
-color = Color(0.25, 0.35, 0.45, 0.5)
-polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
+[node name="Slot7" parent="TowerSlots" instance=ExtResource("3")]
+position = Vector2(390, 310)
 
-[node name="Indicator" type="Polygon2D" parent="TowerSlots/Slot6"]
-modulate = Color(1, 1, 1, 0.3)
-color = Color(0.4, 0.75, 0.65, 0.6)
-polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TowerSlots/Slot6"]
-shape = SubResource("circle_1")
+[node name="Slot8" parent="TowerSlots" instance=ExtResource("3")]
+position = Vector2(510, 300)
 
 [node name="UI" parent="." instance=ExtResource("2")]
