@@ -10,7 +10,7 @@ import type {
 } from '../types'
 import { GAMES_API, GAMES_SEARCH_API, getGameApiUrl } from '../constants/api'
 import { withAlignedReleaseDate } from '../utils/gameDataMapper'
-import { getToken } from '@degenerates/auth'
+import { authFetch } from '@degenerates/auth'
 
 // ==================== Main Class ====================
 
@@ -30,20 +30,12 @@ class GameService {
   }
 
   /**
-   * 获取需要认证的接口的 headers
-   * 使用 Bearer Token 认证
+   * 获取需要认证的接口的 headers（Authorization 由 authFetch 统一注入并处理 401）
    */
   private getAuthHeaders(): HeadersInit {
-    const headers: HeadersInit = {
+    return {
       'Content-Type': 'application/json',
     }
-
-    const token = getToken()
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
-    }
-
-    return headers
   }
 
   /**
@@ -207,7 +199,7 @@ class GameService {
   }
 
   /**
-   * 创建新游戏（需认证，Session Token 通过 Cookie 自动携带）
+   * 创建新游戏（需认证，由 authFetch 自动注入 Bearer Token）
    * @param params - 游戏创建参数
    * @returns 成功时返回创建的游戏 ID 等信息，失败时返回 null
    */
@@ -225,7 +217,7 @@ class GameService {
     }
 
     try {
-      const response = await fetch(GAMES_API, {
+      const response = await authFetch(GAMES_API, {
         method: 'POST',
         headers: this.getAuthHeaders(),
         body: JSON.stringify(withAlignedReleaseDate(params)),
@@ -268,7 +260,7 @@ class GameService {
   }
 
   /**
-   * 更新游戏信息（需认证，Session Token 通过 Cookie 自动携带）
+   * 更新游戏信息（需认证，由 authFetch 自动注入 Bearer Token）
    * @param gameId - 游戏 ID (UUID)
    * @param updates - 要更新的字段
    * @returns 成功时返回更新消息，失败时返回 null
@@ -291,7 +283,7 @@ class GameService {
 
     try {
       const gameUrl = getGameApiUrl(gameId)
-      const response = await fetch(gameUrl, {
+      const response = await authFetch(gameUrl, {
         method: 'PUT',
         headers: this.getAuthHeaders(),
         body: JSON.stringify(withAlignedReleaseDate(updates)),
@@ -334,7 +326,7 @@ class GameService {
   }
 
   /**
-   * 删除游戏（需认证，Session Token 通过 Cookie 自动携带）
+   * 删除游戏（需认证，由 authFetch 自动注入 Bearer Token）
    * @param gameId - 游戏 ID (UUID)
    * @returns 成功返回 true，失败返回 false
    */
@@ -347,7 +339,7 @@ class GameService {
 
     try {
       const gameUrl = getGameApiUrl(gameId)
-      const response = await fetch(gameUrl, {
+      const response = await authFetch(gameUrl, {
         method: 'DELETE',
         headers: this.getAuthHeaders(),
       })

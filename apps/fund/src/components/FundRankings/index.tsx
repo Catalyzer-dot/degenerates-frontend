@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import classNames from 'classnames'
-import { addWatchlist, getSessionToken, loadRank, refreshRankCache } from '@services/api'
+import { useAuth } from '@degenerates/auth'
+import { addWatchlist, loadRank, refreshRankCache } from '@services/api'
 import type { RankPeriod, RankRow } from '@services/api'
 import type { WatchFund } from '@/types'
 import { pct, pctClass } from '@/utils/format'
@@ -30,14 +31,15 @@ function RankList({
   watchlist,
   onTrack,
   adding,
+  loggedIn,
 }: {
   rows: RankRow[]
   period: RankPeriod
   watchlist?: WatchFund[]
   onTrack?: (code: string, name: string) => void
   adding: string | null
+  loggedIn: boolean
 }) {
-  const loggedIn = !!getSessionToken()
   const { metaLabel } = PERIOD_META[period]
   return (
     <ol className={styles.rankList}>
@@ -97,6 +99,7 @@ interface TabData {
 }
 
 export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
+  const { isAuthenticated } = useAuth()
   const [tab, setTab] = useState<RankPeriod>('estimate')
   const [gainers, setGainers] = useState<RankRow[]>([])
   const [losers, setLosers] = useState<RankRow[]>([])
@@ -187,7 +190,7 @@ export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
             ))}
           </div>
           {refreshMsg && <span className="muted small">{refreshMsg}</span>}
-          {getSessionToken() && (
+          {isAuthenticated && (
             <button
               type="button"
               className={shared.ghostBtn}
@@ -220,6 +223,7 @@ export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
                 watchlist={watchlist}
                 onTrack={handleTrack}
                 adding={adding}
+                loggedIn={isAuthenticated}
               />
             ) : (
               <div className={styles.status}>暂无数据</div>
@@ -240,6 +244,7 @@ export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
                 watchlist={watchlist}
                 onTrack={handleTrack}
                 adding={adding}
+                loggedIn={isAuthenticated}
               />
             ) : (
               <div className={styles.status}>暂无数据</div>

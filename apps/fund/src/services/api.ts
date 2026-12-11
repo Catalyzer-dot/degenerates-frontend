@@ -4,7 +4,7 @@
  * 全部走后端 degenerates-backend 的 /api/fund/* 接口。
  * 本文件不再直接调天天基金 / 新浪财经（CORS + GBK 由后端处理）。
  */
-import { normalizeApiBaseUrl } from '@degenerates/auth'
+import { authFetch, getToken, normalizeApiBaseUrl } from '@degenerates/auth'
 import type {
   DailyData,
   DailyRow,
@@ -22,7 +22,6 @@ import type {
 
 const DEFAULT_API_BASE = import.meta.env.DEV ? 'https://degenerates.site' : ''
 const API_BASE = normalizeApiBaseUrl(import.meta.env.VITE_API_URL, DEFAULT_API_BASE)
-const TOKEN_KEY = 'session_token'
 
 const url = (path: string): string => `${API_BASE}${path}`
 
@@ -42,21 +41,16 @@ export class ApiError extends Error {
 }
 
 export function getSessionToken(): string | null {
-  return window.localStorage.getItem(TOKEN_KEY)
+  return getToken()
 }
 
 export function isUnauthorizedError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
 
-function authHeaders(headers?: HeadersInit): Headers {
+function buildHeaders(headers?: HeadersInit): Headers {
   const next = new Headers(headers)
   if (!next.has('Accept')) next.set('Accept', 'application/json')
-
-  const token = getSessionToken()
-  if (token && !next.has('Authorization')) {
-    next.set('Authorization', `Bearer ${token}`)
-  }
   return next
 }
 
@@ -84,10 +78,10 @@ function releaseSlot() {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   await acquireSlot()
   try {
-    const res = await fetch(url(path), {
+    const res = await authFetch(url(path), {
       cache: 'no-cache',
       ...init,
-      headers: authHeaders(init?.headers),
+      headers: buildHeaders(init?.headers),
     })
     if (!res.ok) {
       let detail = ''
@@ -159,9 +153,9 @@ export const sellWatchlistPosition = (code: string): Promise<WatchFund> =>
   request<WatchFund>(`/api/fund/watchlist/${code}/sell`, { method: 'POST' })
 
 export const removeWatchlist = async (code: string): Promise<void> => {
-  const res = await fetch(url(`/api/fund/watchlist/${code}`), {
+  const res = await authFetch(url(`/api/fund/watchlist/${code}`), {
     method: 'DELETE',
-    headers: authHeaders(),
+    headers: buildHeaders(),
   })
   if (!res.ok && res.status !== 204) {
     throw new ApiError(res.status, res.statusText)

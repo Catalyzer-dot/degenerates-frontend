@@ -1,5 +1,7 @@
-export { useAuth } from './useAuth'
+export { useAuth } from './useAuth.ts'
 export {
+  AUTH_CHANGE_EVENT,
+  AUTH_BROADCAST_CHANNEL,
   login,
   register,
   generateInviteCode,
@@ -8,11 +10,20 @@ export {
   getCurrentUser,
   getToken,
   clearAuthData,
-} from './auth'
-export { API_BASE_URL } from './api'
-export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './url'
+  authFetch,
+  handleUnauthorized,
+  verifySession,
+  syncAuthFromStorage,
+  subscribeAuthStore,
+  getAuthSnapshot,
+} from './auth.ts'
+export { API_BASE_URL, AUTH_ME_API } from './api.ts'
+export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './url.ts'
 export type {
   User,
+  CurrentUserData,
+  CurrentUserResponse,
+  AuthSnapshot,
   LoginRequest,
   RegisterRequest,
   LoginResponse,
@@ -21,5 +32,5 @@ export type {
   InviteCodeData,
   InviteCodeResponse,
   InviteCodeActionResult,
-} from './types'
-export type { UseAuthResult } from './useAuth'
+} from './types.ts'
+export type { UseAuthResult } from './useAuth.ts'

@@ -13,7 +13,7 @@ import type {
 } from '../types'
 import { USER_GAMES_API, getUserGameApiUrl, getUserGameStatusApiUrl } from '../constants/api'
 import { parseUpdateUserGameResponse } from '../utils/gameDataMapper'
-import { getToken } from '@degenerates/auth'
+import { authFetch } from '@degenerates/auth'
 
 // ==================== Main Class ====================
 
@@ -23,20 +23,12 @@ import { getToken } from '@degenerates/auth'
  */
 class UserGameService {
   /**
-   * 获取请求 headers
-   * 使用 Bearer Token 认证
+   * 获取请求 headers（Authorization 由 authFetch 统一注入并处理 401）
    */
   private getHeaders(): HeadersInit {
-    const headers: HeadersInit = {
+    return {
       'Content-Type': 'application/json',
     }
-
-    const token = getToken()
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
-    }
-
-    return headers
   }
 
   /**
@@ -63,7 +55,7 @@ class UserGameService {
         ? `${USER_GAMES_API}?${queryParams.toString()}`
         : USER_GAMES_API
 
-      const response = await fetch(url, {
+      const response = await authFetch(url, {
         headers: this.getHeaders(),
       })
 
@@ -117,7 +109,7 @@ class UserGameService {
     }
 
     try {
-      const response = await fetch(USER_GAMES_API, {
+      const response = await authFetch(USER_GAMES_API, {
         method: 'POST',
         headers: this.getHeaders(),
         body: JSON.stringify(params),
@@ -186,7 +178,7 @@ class UserGameService {
     try {
       // 使用 /status 路径更新游戏状态
       const statusUrl = getUserGameStatusApiUrl(gameId)
-      const response = await fetch(statusUrl, {
+      const response = await authFetch(statusUrl, {
         method: 'PATCH',
         headers: this.getHeaders(),
         body: JSON.stringify(updates),
@@ -248,7 +240,7 @@ class UserGameService {
 
     try {
       const userGameUrl = getUserGameApiUrl(gameId)
-      const response = await fetch(userGameUrl, {
+      const response = await authFetch(userGameUrl, {
         method: 'DELETE',
         headers: this.getHeaders(),
       })

@@ -1,4 +1,5 @@
 .trigger {
+  position: relative;
   background: var(--surface, #1a1a2e);
   border: 1px solid var(--border, #2a2a4a);
   border-radius: 10px;
@@ -15,6 +16,20 @@
     border-color: rgba(124, 58, 237, 0.4);
     box-shadow: 0 0 12px rgba(124, 58, 237, 0.2);
   }
+}
+
+.onlineDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #22c55e;
+  box-shadow:
+    0 0 0 2px var(--surface, #1a1a2e),
+    0 0 8px rgba(34, 197, 94, 0.55);
+  pointer-events: none;
 }
 
 .overlay {

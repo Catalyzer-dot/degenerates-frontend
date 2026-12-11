@@ -1,17 +1,23 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useSyncExternalStore } from 'react'
 import {
   login as loginService,
   register as registerService,
   logout as logoutService,
-  isAuthenticated,
-  getCurrentUser as getCurrentUserService,
-} from './auth'
-import type { AuthActionResult, RegisterRequest, User } from './types'
+  subscribeAuthStore,
+  getAuthSnapshot,
+  getServerAuthSnapshot,
+  syncAuthFromStorage,
+  verifySession,
+  ensureInitialSessionVerification,
+} from './auth.ts'
+import type { AuthActionResult, RegisterRequest, User } from './types.ts'
 
 interface UseAuthResult {
   isAuthenticated: boolean
   user: User | null
+  token: string | null
   isLoading: boolean
+  isInitializing: boolean
   login: (account: string, password: string) => Promise<AuthActionResult>
   register: (params: RegisterRequest) => Promise<AuthActionResult>
   logout: () => Promise<void>
@@ -20,30 +26,28 @@ interface UseAuthResult {
 
 function useAuth(): UseAuthResult {
   const [isLoading, setIsLoading] = useState(false)
-  const [user, setUser] = useState<User | null>(() => getCurrentUserService())
-  const [authenticated, setAuthenticated] = useState(() => isAuthenticated())
+  const snapshot = useSyncExternalStore(subscribeAuthStore, getAuthSnapshot, getServerAuthSnapshot)
+
+  useEffect(() => {
+    void ensureInitialSessionVerification()
+  }, [])
 
   const refreshUser = useCallback(() => {
-    const currentUser = getCurrentUserService()
-    setUser(currentUser)
-    setAuthenticated(isAuthenticated())
+    const next = syncAuthFromStorage()
+    if (next.token) {
+      void verifySession({ force: true })
+    }
   }, [])
 
   const login = useCallback(
     async (account: string, password: string): Promise<AuthActionResult> => {
       setIsLoading(true)
 
-      const result = await loginService({ account, password })
-
-      if (!result.user) {
+      try {
+        return await loginService({ account, password })
+      } finally {
         setIsLoading(false)
-        return result
       }
-
-      setUser(result.user)
-      setAuthenticated(true)
-      setIsLoading(false)
-      return result
     },
     []
   )
@@ -51,33 +55,29 @@ function useAuth(): UseAuthResult {
   const register = useCallback(async (params: RegisterRequest): Promise<AuthActionResult> => {
     setIsLoading(true)
 
-    const result = await registerService(params)
-
-    if (!result.user) {
+    try {
+      return await registerService(params)
+    } finally {
       setIsLoading(false)
-      return result
     }
-
-    setUser(result.user)
-    setAuthenticated(true)
-    setIsLoading(false)
-    return result
   }, [])
 
   const logout = useCallback(async () => {
     setIsLoading(true)
 
-    await logoutService()
-
-    setUser(null)
-    setAuthenticated(false)
-    setIsLoading(false)
+    try {
+      await logoutService()
+    } finally {
+      setIsLoading(false)
+    }
   }, [])
 
   return {
-    isAuthenticated: authenticated,
-    user,
+    isAuthenticated: snapshot.isAuthenticated,
+    user: snapshot.user,
+    token: snapshot.token,
     isLoading,
+    isInitializing: snapshot.isInitializing,
     login,
     register,
     logout,

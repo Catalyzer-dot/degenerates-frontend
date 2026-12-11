@@ -26,6 +26,12 @@ npm run dev:game          # localhost:5173
 npm run dev:fund          # localhost:5174
 ```
 
+### 登录态说明
+
+- 登录态由 `@degenerates/auth` 统一管理（`localStorage` + `Authorization: Bearer`），同源下自动支持跨页面与多标签页实时同步。
+- 生产环境（`https://degenerates.site`）或本地 Nginx 同源代理下，`/`、`/game-gallery/`、`/fund/` 处于同一 Origin，共享统一登录态。
+- 本地使用 `npm run dev` 多端口独立启动时（`localhost:5175` / `5173` / `5174`），由于浏览器按 Origin 隔离 `localStorage`，各端口登录态相互独立，属预期行为。
+
 ## 构建
 
 ```bash

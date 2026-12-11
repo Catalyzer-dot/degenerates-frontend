@@ -1,16 +1,34 @@
-import { AUTH_INVITE_CODES_API, AUTH_LOGIN_API, AUTH_LOGOUT_API, AUTH_REGISTER_API } from './api'
+import {
+  AUTH_INVITE_CODES_API,
+  AUTH_LOGIN_API,
+  AUTH_LOGOUT_API,
+  AUTH_ME_API,
+  AUTH_REGISTER_API,
+} from './api.ts'
 import type {
-  User,
   AuthActionResult,
   AuthResponse,
+  AuthSnapshot,
+  CurrentUserResponse,
   InviteCodeActionResult,
   InviteCodeResponse,
   LoginRequest,
   RegisterRequest,
-} from './types'
+  User,
+} from './types.ts'
 
 const TOKEN_KEY = 'session_token'
 const USER_KEY = 'auth_user'
+const AUTH_CHANGE_EVENT = 'degenerates:auth-change'
+const AUTH_BROADCAST_CHANNEL = 'degenerates_auth'
+const VERIFY_THROTTLE_MS = 60_000
+
+type AuthChangeReason = 'login' | 'register' | 'logout' | 'unauthorized' | 'verify' | 'clear'
+
+interface AuthBroadcastMessage {
+  type: 'auth-change'
+  reason: AuthChangeReason
+}
 
 interface ApiErrorResponse {
   error: string
@@ -24,43 +42,578 @@ type AuthRequestPayload =
     }
   | RegisterRequest
 
-function saveAuthData(token: string, user: User): void {
-  if (!token || token.trim() === '') {
+const SERVER_SNAPSHOT: AuthSnapshot = Object.freeze({
+  user: null,
+  token: null,
+  isAuthenticated: false,
+  isInitializing: false,
+})
+
+let currentSnapshot: AuthSnapshot = SERVER_SNAPSHOT
+let hydrated = false
+let listenersAttached = false
+let initialVerifyStarted = false
+let isDispatchingLocalEvent = false
+let broadcastChannel: BroadcastChannel | null = null
+const listeners = new Set<() => void>()
+
+let verifyInFlight: Promise<User | null> | null = null
+let verifyInFlightToken: string | null = null
+let lastVerifiedAt = 0
+let lastVerifiedToken: string | null = null
+
+function getStorage(): Storage | null {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') {
+      return null
+    }
+    return globalThis.localStorage
+  } catch {
+    return null
+  }
+}
+
+function normalizeToken(rawToken: string | null | undefined): string | null {
+  if (!rawToken) {
+    return null
+  }
+  const trimmed = rawToken.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function normalizeUser(candidate: unknown): User | null {
+  if (!candidate || typeof candidate !== 'object') {
+    return null
+  }
+  const record = candidate as Partial<User>
+  if (typeof record.id !== 'string' || record.id.trim() === '') {
+    return null
+  }
+  if (typeof record.username !== 'string') {
+    return null
+  }
+  return {
+    id: record.id,
+    username: record.username,
+  }
+}
+
+function isSameUser(a: User | null, b: User | null): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  return a.id === b.id && a.username === b.username
+}
+
+function updateSnapshot(
+  nextToken: string | null,
+  nextUser: User | null,
+  nextInitializing?: boolean
+): boolean {
+  const token = normalizeToken(nextToken)
+  const user = token ? normalizeUser(nextUser) : null
+  const authenticated = Boolean(token && user && user.id)
+  const initializing = token ? (nextInitializing ?? currentSnapshot.isInitializing) : false
+
+  if (
+    currentSnapshot.token === token &&
+    isSameUser(currentSnapshot.user, user) &&
+    currentSnapshot.isAuthenticated === authenticated &&
+    currentSnapshot.isInitializing === initializing
+  ) {
+    return false
+  }
+
+  currentSnapshot = Object.freeze({
+    user,
+    token,
+    isAuthenticated: authenticated,
+    isInitializing: initializing,
+  })
+  return true
+}
+
+function notifyListeners(): void {
+  for (const listener of Array.from(listeners)) {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[Auth] Listener error:', error)
+    }
+  }
+}
+
+function ensureBroadcastChannel(): BroadcastChannel | null {
+  if (broadcastChannel) {
+    return broadcastChannel
+  }
+  if (typeof BroadcastChannel === 'undefined') {
+    return null
+  }
+  try {
+    broadcastChannel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL)
+    broadcastChannel.addEventListener('message', handleBroadcastMessage)
+  } catch (error) {
+    console.error('[Auth] Failed to create BroadcastChannel:', error)
+    broadcastChannel = null
+  }
+  return broadcastChannel
+}
+
+function broadcastAuthChange(reason: AuthChangeReason): void {
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    isDispatchingLocalEvent = true
+    try {
+      window.dispatchEvent(new CustomEvent(AUTH_CHANGE_EVENT, { detail: { reason } }))
+    } catch (error) {
+      console.error('[Auth] Failed to dispatch auth change event:', error)
+    } finally {
+      isDispatchingLocalEvent = false
+    }
+  }
+
+  const channel = ensureBroadcastChannel()
+  if (channel) {
+    try {
+      const message: AuthBroadcastMessage = { type: 'auth-change', reason }
+      channel.postMessage(message)
+    } catch (error) {
+      console.error('[Auth] Failed to post BroadcastChannel message:', error)
+    }
+  }
+}
+
+type StorageReadResult =
+  | { available: true; token: string | null; user: User | null }
+  | { available: false }
+
+function readAuthFromStorage(): StorageReadResult {
+  const storage = getStorage()
+  if (!storage) {
+    return { available: false }
+  }
+
+  let rawToken: string | null = null
+  let rawUser: string | null = null
+  try {
+    rawToken = storage.getItem(TOKEN_KEY)
+    rawUser = storage.getItem(USER_KEY)
+  } catch (error) {
+    console.error('[Auth] Failed to read auth storage:', error)
+    return { available: false }
+  }
+
+  const token = normalizeToken(rawToken)
+  if (!token) {
+    // 清理空白 token 以及没有 token 却残留的孤立 auth_user，彻底避免假登录态
+    try {
+      if (rawToken !== null) {
+        storage.removeItem(TOKEN_KEY)
+      }
+      if (rawUser !== null) {
+        storage.removeItem(USER_KEY)
+      }
+    } catch (error) {
+      console.error('[Auth] Failed to clean orphan auth storage:', error)
+    }
+    return { available: true, token: null, user: null }
+  }
+
+  if (!rawUser) {
+    return { available: true, token, user: null }
+  }
+
+  try {
+    const parsed = JSON.parse(rawUser) as unknown
+    const user = normalizeUser(parsed)
+    if (!user) {
+      storage.removeItem(USER_KEY)
+      return { available: true, token, user: null }
+    }
+    return { available: true, token, user }
+  } catch (error) {
+    console.error('[Auth] Failed to parse user data:', error)
+    try {
+      storage.removeItem(USER_KEY)
+    } catch {
+      // ignore storage cleanup errors
+    }
+    return { available: true, token, user: null }
+  }
+}
+
+function syncAuthFromStorage(): AuthSnapshot {
+  hydrated = true
+  const result = readAuthFromStorage()
+  if (!result.available) {
+    return currentSnapshot
+  }
+
+  const prevToken = currentSnapshot.token
+  const { token, user } = result
+
+  if (token !== prevToken) {
+    lastVerifiedAt = 0
+    lastVerifiedToken = null
+  }
+
+  const changed = updateSnapshot(token, user)
+  if (changed) {
+    notifyListeners()
+  }
+  return currentSnapshot
+}
+
+function ensureHydrated(): void {
+  if (!hydrated) {
+    syncAuthFromStorage()
+  }
+}
+
+function handleStorageEvent(event: StorageEvent): void {
+  if (event.key !== null && event.key !== TOKEN_KEY && event.key !== USER_KEY) {
+    return
+  }
+
+  const prevToken = currentSnapshot.token
+  const next = syncAuthFromStorage()
+  if (next.token && (!next.user || next.token !== prevToken)) {
+    void verifySession({ force: true })
+  }
+}
+
+function handleBroadcastMessage(event: MessageEvent<unknown>): void {
+  const data = event.data as Partial<AuthBroadcastMessage> | null
+  if (data && data.type && data.type !== 'auth-change') {
+    return
+  }
+
+  const prevToken = currentSnapshot.token
+  const next = syncAuthFromStorage()
+  if (next.token && (!next.user || next.token !== prevToken)) {
+    void verifySession({ force: true })
+  }
+}
+
+function handleLocalAuthChangeEvent(): void {
+  if (isDispatchingLocalEvent) {
+    return
+  }
+  syncAuthFromStorage()
+}
+
+function handleWindowFocus(): void {
+  const next = syncAuthFromStorage()
+  if (next.token) {
+    void verifySession()
+  }
+}
+
+function handlePageShow(event: PageTransitionEvent): void {
+  const next = syncAuthFromStorage()
+  if (next.token) {
+    void verifySession({ force: Boolean(event.persisted) })
+  }
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    return
+  }
+  const next = syncAuthFromStorage()
+  if (next.token) {
+    void verifySession()
+  }
+}
+
+function attachGlobalListeners(): void {
+  if (listenersAttached) {
+    return
+  }
+  listenersAttached = true
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorageEvent)
+    window.addEventListener('focus', handleWindowFocus)
+    window.addEventListener('pageshow', handlePageShow)
+    window.addEventListener(AUTH_CHANGE_EVENT, handleLocalAuthChangeEvent)
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+
+  ensureBroadcastChannel()
+}
+
+function saveAuthData(
+  token: string,
+  user: User,
+  options?: { broadcast?: boolean; reason?: AuthChangeReason }
+): void {
+  const normalizedToken = normalizeToken(token)
+  const normalizedUser = normalizeUser(user)
+
+  if (!normalizedToken) {
     console.error('[Auth] Cannot save auth data: Invalid token')
     return
   }
 
-  if (!user || !user.id) {
+  if (!normalizedUser) {
     console.error('[Auth] Cannot save auth data: Invalid user')
     return
   }
 
-  localStorage.setItem(TOKEN_KEY, token)
-  localStorage.setItem(USER_KEY, JSON.stringify(user))
-}
+  ensureHydrated()
+  const wasSame =
+    currentSnapshot.token === normalizedToken && isSameUser(currentSnapshot.user, normalizedUser)
 
-function getUser(): User | null {
-  const userJson = localStorage.getItem(USER_KEY)
-
-  if (!userJson) {
-    return null
+  const serializedUser = JSON.stringify(normalizedUser)
+  const storage = getStorage()
+  if (storage) {
+    try {
+      if (storage.getItem(TOKEN_KEY) !== normalizedToken) {
+        storage.setItem(TOKEN_KEY, normalizedToken)
+      }
+      if (storage.getItem(USER_KEY) !== serializedUser) {
+        storage.setItem(USER_KEY, serializedUser)
+      }
+    } catch (error) {
+      console.error('[Auth] Failed to persist auth data:', error)
+    }
   }
 
-  try {
-    return JSON.parse(userJson) as User
-  } catch (error) {
-    console.error('[Auth] Failed to parse user data:', error)
-    return null
+  const changed = updateSnapshot(normalizedToken, normalizedUser, false)
+  if (changed) {
+    notifyListeners()
+  }
+
+  if (options?.broadcast !== false && (!wasSame || changed)) {
+    broadcastAuthChange(options?.reason ?? 'login')
+  }
+}
+
+function clearAuthInternal(reason: AuthChangeReason): void {
+  ensureHydrated()
+  const storage = getStorage()
+  let hadStoredValues = false
+
+  if (storage) {
+    try {
+      hadStoredValues = storage.getItem(TOKEN_KEY) !== null || storage.getItem(USER_KEY) !== null
+      storage.removeItem(TOKEN_KEY)
+      storage.removeItem(USER_KEY)
+    } catch (error) {
+      console.error('[Auth] Failed to clear auth storage:', error)
+    }
+  }
+
+  verifyInFlight = null
+  verifyInFlightToken = null
+  lastVerifiedAt = 0
+  lastVerifiedToken = null
+
+  const changed = updateSnapshot(null, null, false)
+  if (changed) {
+    notifyListeners()
+  }
+
+  if (changed || hadStoredValues) {
+    broadcastAuthChange(reason)
   }
 }
 
 function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  ensureHydrated()
+  return currentSnapshot.token
 }
 
 function clearAuthData(): void {
-  localStorage.removeItem(TOKEN_KEY)
-  localStorage.removeItem(USER_KEY)
+  clearAuthInternal('clear')
+}
+
+function handleUnauthorized(failedToken?: string | null): void {
+  const { token: currentToken } = syncAuthFromStorage()
+
+  if (failedToken !== undefined) {
+    const normalizedFailed = normalizeToken(failedToken)
+    if (currentToken !== null && normalizedFailed !== currentToken) {
+      return
+    }
+  }
+
+  clearAuthInternal('unauthorized')
+}
+
+async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const baseHeaders =
+    init?.headers ??
+    (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined)
+  const headers = new Headers(baseHeaders)
+  let usedToken: string | null = null
+
+  const existingAuth = headers.get('Authorization')
+  if (existingAuth) {
+    const match = /^Bearer\s+(.+)$/i.exec(existingAuth.trim())
+    if (match?.[1]) {
+      usedToken = normalizeToken(match[1])
+    }
+  } else {
+    const token = getToken()
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+      usedToken = token
+    }
+  }
+
+  const response = await fetch(input, {
+    ...init,
+    headers,
+  })
+
+  if (response.status === 401 && usedToken) {
+    handleUnauthorized(usedToken)
+  }
+
+  return response
+}
+
+async function verifySession(options?: { force?: boolean }): Promise<User | null> {
+  syncAuthFromStorage()
+  const token = currentSnapshot.token
+
+  // 方案 A：仅当本地存在有效 session_token 时才请求 /api/users/me，未登录访客不发请求
+  if (!token) {
+    if (updateSnapshot(null, null, false)) {
+      notifyListeners()
+    }
+    return null
+  }
+
+  if (
+    !options?.force &&
+    lastVerifiedToken === token &&
+    currentSnapshot.user !== null &&
+    Date.now() - lastVerifiedAt < VERIFY_THROTTLE_MS
+  ) {
+    if (updateSnapshot(currentSnapshot.token, currentSnapshot.user, false)) {
+      notifyListeners()
+    }
+    return currentSnapshot.user
+  }
+
+  if (verifyInFlight && verifyInFlightToken === token) {
+    return verifyInFlight
+  }
+
+  const targetToken = token
+  if (!currentSnapshot.user && updateSnapshot(targetToken, currentSnapshot.user, true)) {
+    notifyListeners()
+  }
+
+  let run: Promise<User | null> | null = null
+  run = (async (): Promise<User | null> => {
+    try {
+      const response = await fetch(AUTH_ME_API, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${targetToken}`,
+        },
+      })
+
+      if (syncAuthFromStorage().token !== targetToken) {
+        return currentSnapshot.user
+      }
+
+      if (response.status === 401) {
+        handleUnauthorized(targetToken)
+        return null
+      }
+
+      if (!response.ok) {
+        console.error(`[Auth] verifySession failed: ${response.status} ${response.statusText}`)
+        return currentSnapshot.user
+      }
+
+      const payload = (await response.json()) as Partial<CurrentUserResponse>
+
+      if (syncAuthFromStorage().token !== targetToken) {
+        return currentSnapshot.user
+      }
+
+      const userData = payload?.data
+
+      if (userData?.is_active === false) {
+        handleUnauthorized(targetToken)
+        return null
+      }
+
+      const nextUser = normalizeUser(userData)
+      if (!nextUser) {
+        console.error('[Auth] verifySession invalid response payload')
+        return currentSnapshot.user
+      }
+
+      lastVerifiedAt = Date.now()
+      lastVerifiedToken = targetToken
+      saveAuthData(targetToken, nextUser, { broadcast: true, reason: 'verify' })
+      return nextUser
+    } catch (error) {
+      console.error('[Auth] Error during verifySession:', error)
+      return currentSnapshot.user
+    } finally {
+      if (verifyInFlight === run) {
+        verifyInFlight = null
+        verifyInFlightToken = null
+        if (updateSnapshot(currentSnapshot.token, currentSnapshot.user, false)) {
+          notifyListeners()
+        }
+      }
+    }
+  })()
+
+  verifyInFlight = run
+  verifyInFlightToken = targetToken
+  return run
+}
+
+function ensureInitialSessionVerification(): Promise<User | null> {
+  ensureHydrated()
+  attachGlobalListeners()
+
+  if (initialVerifyStarted) {
+    return verifyInFlight ?? Promise.resolve(currentSnapshot.user)
+  }
+
+  initialVerifyStarted = true
+  if (!currentSnapshot.token) {
+    return Promise.resolve(null)
+  }
+
+  return verifySession()
+}
+
+function subscribeAuthStore(listener: () => void): () => void {
+  ensureHydrated()
+  attachGlobalListeners()
+  listeners.add(listener)
+
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function getAuthSnapshot(): AuthSnapshot {
+  ensureHydrated()
+  return currentSnapshot
+}
+
+function getServerAuthSnapshot(): AuthSnapshot {
+  return SERVER_SNAPSHOT
 }
 
 function normalizeLoginRequest(params: LoginRequest): { account: string; password: string } {
@@ -113,16 +666,23 @@ async function parseErrorMessage(response: Response, fallback: string): Promise<
   }
 }
 
-async function parseAuthSuccess(response: Response): Promise<AuthActionResult> {
+async function parseAuthSuccess(
+  response: Response,
+  reason: 'login' | 'register'
+): Promise<AuthActionResult> {
   const data = (await response.json()) as AuthResponse
+  const token = normalizeToken(data.data?.token)
+  const user = normalizeUser(data.data?.user)
 
-  if (!data.data || !data.data.token || !data.data.user) {
+  if (!token || !user) {
     console.error('[Auth] Invalid response: missing token or user')
     return { user: null, error: '服务器返回了无效的登录结果' }
   }
 
-  saveAuthData(data.data.token, data.data.user)
-  return { user: data.data.user, error: null }
+  lastVerifiedAt = Date.now()
+  lastVerifiedToken = token
+  saveAuthData(token, user, { broadcast: true, reason })
+  return { user, error: null }
 }
 
 async function authenticate(
@@ -146,7 +706,7 @@ async function authenticate(
       return { user: null, error: errorMessage }
     }
 
-    const result = await parseAuthSuccess(response)
+    const result = await parseAuthSuccess(response, actionLabel)
     if (!result.error) {
       console.log(`[Auth] ${actionLabel} successful, token saved`)
     }
@@ -185,7 +745,7 @@ async function generateInviteCode(): Promise<InviteCodeActionResult> {
   }
 
   try {
-    const response = await fetch(AUTH_INVITE_CODES_API, {
+    const response = await authFetch(AUTH_INVITE_CODES_API, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -213,7 +773,8 @@ async function generateInviteCode(): Promise<InviteCodeActionResult> {
 }
 
 async function logout(): Promise<boolean> {
-  const token = getToken()
+  const token = syncAuthFromStorage().token
+  clearAuthInternal('logout')
 
   if (token) {
     try {
@@ -232,20 +793,60 @@ async function logout(): Promise<boolean> {
     }
   }
 
-  clearAuthData()
   console.log('[Auth] Logout successful, token cleared')
   return true
 }
 
 function isAuthenticated(): boolean {
-  return getUser() !== null
+  ensureHydrated()
+  return currentSnapshot.isAuthenticated
 }
 
 function getCurrentUser(): User | null {
-  return getUser()
+  ensureHydrated()
+  return currentSnapshot.user
+}
+
+/**
+ * 仅供单元测试重置模块单例状态使用
+ */
+function __resetAuthStoreForTests(): void {
+  if (typeof window !== 'undefined' && listenersAttached) {
+    window.removeEventListener('storage', handleStorageEvent)
+    window.removeEventListener('focus', handleWindowFocus)
+    window.removeEventListener('pageshow', handlePageShow)
+    window.removeEventListener(AUTH_CHANGE_EVENT, handleLocalAuthChangeEvent)
+  }
+
+  if (typeof document !== 'undefined' && listenersAttached) {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
+
+  if (broadcastChannel) {
+    try {
+      broadcastChannel.removeEventListener('message', handleBroadcastMessage)
+      broadcastChannel.close()
+    } catch {
+      // ignore close errors
+    }
+    broadcastChannel = null
+  }
+
+  listeners.clear()
+  currentSnapshot = SERVER_SNAPSHOT
+  hydrated = false
+  listenersAttached = false
+  initialVerifyStarted = false
+  isDispatchingLocalEvent = false
+  verifyInFlight = null
+  verifyInFlightToken = null
+  lastVerifiedAt = 0
+  lastVerifiedToken = null
 }
 
 export {
+  AUTH_CHANGE_EVENT,
+  AUTH_BROADCAST_CHANNEL,
   login,
   register,
   generateInviteCode,
@@ -254,4 +855,13 @@ export {
   getCurrentUser,
   getToken,
   clearAuthData,
+  authFetch,
+  handleUnauthorized,
+  verifySession,
+  syncAuthFromStorage,
+  subscribeAuthStore,
+  getAuthSnapshot,
+  getServerAuthSnapshot,
+  ensureInitialSessionVerification,
+  __resetAuthStoreForTests,
 }
