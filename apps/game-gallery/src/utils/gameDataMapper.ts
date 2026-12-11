@@ -22,22 +22,26 @@ function resolveReleaseDate(source: {
 }
 
 /**
- * 规范化发往后端的游戏创建/更新 payload 中的发售日字段，确保同时兼容 release_date_text 与 release_date
+ * 规范化发往后端的游戏创建/更新 payload 中的发售日字段：
+ * 统一收口为后端原生字段 `release_date_text` 且不再附带 `release_date`，
+ * 避免与后端 `#[serde(alias = "release_date")]` 触发 serde_json duplicate field (422)。
  */
 function withAlignedReleaseDate<T extends { release_date?: string; release_date_text?: string }>(
   payload: T
-): T {
+): Omit<T, 'release_date'> & { release_date_text?: string } {
   const releaseDate = resolveReleaseDate(payload)
+  const { release_date: _legacyReleaseDate, ...rest } = payload
   if (!releaseDate) {
-    return payload
+    return rest
   }
 
   return {
-    ...payload,
-    release_date: releaseDate,
+    ...rest,
     release_date_text: releaseDate,
   }
 }
+
+const VALID_GAME_STATUSES = new Set<string>(['playing', 'queueing', 'completion'])
 
 function isUserGamePayload(value: unknown): value is UserGame {
   if (!value || typeof value !== 'object') {
@@ -47,7 +51,8 @@ function isUserGamePayload(value: unknown): value is UserGame {
   return (
     typeof candidate.id === 'string' &&
     typeof candidate.game_id === 'string' &&
-    typeof candidate.status === 'string'
+    typeof candidate.status === 'string' &&
+    VALID_GAME_STATUSES.has(candidate.status)
   )
 }
 
@@ -223,7 +228,6 @@ function toCreateGameRequest(game: {
     total_reviews: game.totalReviews,
     chinese_positive_percentage: game.chinesePositivePercentage,
     chinese_total_reviews: game.chineseTotalReviews,
-    release_date: game.releaseDate,
     release_date_text: game.releaseDate,
     coming_soon: game.comingSoon,
     is_early_access: game.isEarlyAccess,

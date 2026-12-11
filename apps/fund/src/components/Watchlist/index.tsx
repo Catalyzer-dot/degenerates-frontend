@@ -201,7 +201,7 @@ async function fetchWatchlistSnapshot(fund: WatchFund): Promise<Row> {
       jzrq: previous?.date || gz?.jzrq || '',
       dwjz: prevNet,
       gsz: latestNet,
-      gszzl: gz?.gszzl || '',
+      gszzl: currentDaily.jzzzl || gz?.gszzl || '',
       gztime: `${currentDaily.date} 15:00`,
     },
     daily: currentDaily,

@@ -7,6 +7,7 @@ import {
   isBeijingWeekday,
   isTodayDate,
   isTradeMinute,
+  toNumber,
 } from '../src/utils/format.ts'
 
 test('getBeijingDateString and isTodayDate always follow Asia/Shanghai across UTC day boundaries', () => {
@@ -60,4 +61,14 @@ test('formatSignedMoney formats positive, negative, zero, and null values cleanl
   assert.equal(formatSignedMoney(0), '0.00')
   assert.equal(formatSignedMoney(null), '—')
   assert.equal(formatSignedMoney(undefined), '—')
+})
+
+test('toNumber trims input and rejects whitespace-only or non-finite values', () => {
+  assert.equal(toNumber(' 1.2345 '), 1.2345)
+  assert.equal(toNumber('0'), 0)
+  assert.equal(toNumber('   '), null)
+  assert.equal(toNumber(''), null)
+  assert.equal(toNumber('NaN'), null)
+  assert.equal(toNumber(null), null)
+  assert.equal(toNumber(undefined), null)
 })

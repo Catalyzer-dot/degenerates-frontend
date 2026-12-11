@@ -9,7 +9,7 @@ import {
   withAlignedReleaseDate,
 } from '../src/utils/gameDataMapper.ts'
 
-test('toCreateGameRequest populates both release_date_text and release_date', () => {
+test('toCreateGameRequest sends only release_date_text without duplicate release_date', () => {
   const payload = toCreateGameRequest({
     appId: 1245620,
     name: 'Elden Ring',
@@ -21,22 +21,27 @@ test('toCreateGameRequest populates both release_date_text and release_date', ()
 
   assert.equal(payload.app_id, 1245620)
   assert.equal(payload.release_date_text, '2022 年 2 月 25 日')
-  assert.equal(payload.release_date, '2022 年 2 月 25 日')
+  assert.equal('release_date' in payload, false)
 })
 
-test('withAlignedReleaseDate mirrors either release_date or release_date_text', () => {
-  assert.deepEqual(withAlignedReleaseDate({ release_date: '2025-01-01' }), {
+test('withAlignedReleaseDate normalizes to release_date_text only and strips release_date', () => {
+  const fromLegacy = withAlignedReleaseDate({ release_date: '2025-01-01' })
+  assert.deepEqual(fromLegacy, { release_date_text: '2025-01-01' })
+  assert.equal('release_date' in fromLegacy, false)
+
+  const fromBoth = withAlignedReleaseDate({
     release_date: '2025-01-01',
-    release_date_text: '2025-01-01',
-  })
-  assert.deepEqual(withAlignedReleaseDate({ release_date_text: '2026 Q2' }), {
-    release_date: '2026 Q2',
     release_date_text: '2026 Q2',
   })
+  assert.deepEqual(fromBoth, { release_date_text: '2026 Q2' })
+  assert.equal('release_date' in fromBoth, false)
+
   const noDatePayload: { name: string; release_date?: string; release_date_text?: string } = {
     name: 'No Date',
   }
-  assert.deepEqual(withAlignedReleaseDate(noDatePayload), { name: 'No Date' })
+  const normalizedNoDate = withAlignedReleaseDate(noDatePayload)
+  assert.deepEqual(normalizedNoDate, { name: 'No Date' })
+  assert.equal('release_date' in normalizedNoDate, false)
 })
 
 test('resolveReleaseDate and mergeGameData read both release_date_text and release_date', () => {
@@ -111,6 +116,12 @@ test('parseUpdateUserGameResponse supports full UserGame payload and rejects mal
   })
   assert.equal(parseUpdateUserGameResponse(null), null)
   assert.equal(parseUpdateUserGameResponse({ data: {} }), null)
+  assert.equal(
+    parseUpdateUserGameResponse({
+      data: { ...userGame, status: 'invalid_status' },
+    }),
+    null
+  )
 })
 
 test('extractAppIdFromSteamUrl extracts numeric Steam app ID', () => {

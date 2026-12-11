@@ -18,8 +18,9 @@ const beijingClockFormatter = new Intl.DateTimeFormat('en-US', {
 const BEIJING_WEEKDAYS = new Set(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])
 
 export function toNumber(value: string | null | undefined): number | null {
-  if (!value) return null
-  const parsed = Number(value)
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+  const parsed = Number(trimmed)
   return Number.isFinite(parsed) ? parsed : null
 }
 

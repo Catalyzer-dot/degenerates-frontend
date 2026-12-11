@@ -359,7 +359,6 @@ function HomePage() {
       await gameService.updateGame(newGame.id, {
         positive_percentage: reviews.positivePercentage ?? positivePercentage,
         total_reviews: reviews.totalReviews ?? totalReviews,
-        release_date: nextReleaseDate,
         release_date_text: nextReleaseDate,
         coming_soon: releaseInfo.comingSoon ?? newGame.comingSoon,
         is_early_access: releaseInfo.isEarlyAccess ?? newGame.isEarlyAccess,
