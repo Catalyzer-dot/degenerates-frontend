@@ -160,6 +160,7 @@ function HomePage() {
   const reloadLibraryFirstPages = async (showLoading: boolean = false) => {
     const requestId = libraryRequestRef.current + 1
     libraryRequestRef.current = requestId
+    setIsLoadingMore(false)
 
     if (!isAuthenticated) {
       clearLibraryState()
@@ -197,7 +198,7 @@ function HomePage() {
       setHasMoreQueueing(queueingResult.hasMore)
       setHasMoreCompletion(completionResult.hasMore)
     } finally {
-      if (showLoading && libraryRequestRef.current === requestId) {
+      if (libraryRequestRef.current === requestId) {
         setIsLoading(false)
       }
     }

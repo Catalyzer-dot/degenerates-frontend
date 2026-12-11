@@ -186,10 +186,14 @@ function broadcastAuthChange(reason: AuthChangeReason): void {
   }
 }
 
-function readAuthFromStorage(): { token: string | null; user: User | null } {
+type StorageReadResult =
+  | { available: true; token: string | null; user: User | null }
+  | { available: false }
+
+function readAuthFromStorage(): StorageReadResult {
   const storage = getStorage()
   if (!storage) {
-    return { token: null, user: null }
+    return { available: false }
   }
 
   let rawToken: string | null = null
@@ -199,7 +203,7 @@ function readAuthFromStorage(): { token: string | null; user: User | null } {
     rawUser = storage.getItem(USER_KEY)
   } catch (error) {
     console.error('[Auth] Failed to read auth storage:', error)
-    return { token: null, user: null }
+    return { available: false }
   }
 
   const token = normalizeToken(rawToken)
@@ -215,11 +219,11 @@ function readAuthFromStorage(): { token: string | null; user: User | null } {
     } catch (error) {
       console.error('[Auth] Failed to clean orphan auth storage:', error)
     }
-    return { token: null, user: null }
+    return { available: true, token: null, user: null }
   }
 
   if (!rawUser) {
-    return { token, user: null }
+    return { available: true, token, user: null }
   }
 
   try {
@@ -227,9 +231,9 @@ function readAuthFromStorage(): { token: string | null; user: User | null } {
     const user = normalizeUser(parsed)
     if (!user) {
       storage.removeItem(USER_KEY)
-      return { token, user: null }
+      return { available: true, token, user: null }
     }
-    return { token, user }
+    return { available: true, token, user }
   } catch (error) {
     console.error('[Auth] Failed to parse user data:', error)
     try {
@@ -237,14 +241,19 @@ function readAuthFromStorage(): { token: string | null; user: User | null } {
     } catch {
       // ignore storage cleanup errors
     }
-    return { token, user: null }
+    return { available: true, token, user: null }
   }
 }
 
 function syncAuthFromStorage(): AuthSnapshot {
   hydrated = true
+  const result = readAuthFromStorage()
+  if (!result.available) {
+    return currentSnapshot
+  }
+
   const prevToken = currentSnapshot.token
-  const { token, user } = readAuthFromStorage()
+  const { token, user } = result
 
   if (token !== prevToken) {
     lastVerifiedAt = 0
@@ -402,6 +411,8 @@ function clearAuthInternal(reason: AuthChangeReason): void {
     }
   }
 
+  verifyInFlight = null
+  verifyInFlightToken = null
   lastVerifiedAt = 0
   lastVerifiedToken = null
 

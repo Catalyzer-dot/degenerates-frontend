@@ -856,6 +856,12 @@ test('degrades gracefully when localStorage throws SecurityError', async () => {
 
     await logout()
     assert.equal(isAuthenticated(), false)
+    const logoutCall1 = env.fetchCalls.find((call) => call.url.endsWith('/api/auth/logout'))
+    assert.ok(logoutCall1)
+    assert.equal(
+      (logoutCall1.init?.headers as Record<string, string>)['Authorization'],
+      'Bearer tok-mem'
+    )
 
     // Case 2: localStorage methods throw SecurityError
     const throwingStorage: Storage = {
@@ -882,14 +888,22 @@ test('degrades gracefully when localStorage throws SecurityError', async () => {
       value: throwingStorage,
     })
     __resetAuthStoreForTests()
+    env.fetchCalls.length = 0
 
     assert.equal(isAuthenticated(), false)
     assert.equal(await verifySession(), null)
     const loginRes2 = await login({ account: 'mem', password: 'password123' })
     assert.deepEqual(loginRes2, { user: { id: 'u-mem', username: 'MemUser' }, error: null })
     assert.equal(isAuthenticated(), true)
+
     await logout()
     assert.equal(isAuthenticated(), false)
+    const logoutCall2 = env.fetchCalls.find((call) => call.url.endsWith('/api/auth/logout'))
+    assert.ok(logoutCall2)
+    assert.equal(
+      (logoutCall2.init?.headers as Record<string, string>)['Authorization'],
+      'Bearer tok-mem'
+    )
   } finally {
     await env.cleanup()
   }

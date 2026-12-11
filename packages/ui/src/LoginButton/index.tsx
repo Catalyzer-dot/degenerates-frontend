@@ -47,13 +47,14 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
   const [inviteState, setInviteState] = useState<ScopedInviteState>(EMPTY_INVITE_STATE)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isGeneratingInvite, setIsGeneratingInvite] = useState(false)
+  const [generatingForUserId, setGeneratingForUserId] = useState<string | null>(null)
 
   const currentUserId = isAuthenticated ? (user?.id ?? null) : null
   const isCurrentInviteOwner = currentUserId !== null && inviteState.ownerUserId === currentUserId
   const generatedInvite = isCurrentInviteOwner ? inviteState.invite : null
   const inviteActionError = isCurrentInviteOwner ? inviteState.error : null
   const inviteActionMessage = isCurrentInviteOwner ? inviteState.message : null
+  const isGeneratingInvite = generatingForUserId !== null && generatingForUserId === currentUserId
 
   const resetMessages = () => {
     setError(null)
@@ -162,7 +163,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
       error: null,
       message: null,
     }))
-    setIsGeneratingInvite(true)
+    setGeneratingForUserId(targetUserId)
 
     const result = await generateInviteCodeService()
 
@@ -173,7 +174,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
         error: result.error,
         message: null,
       }))
-      setIsGeneratingInvite(false)
+      setGeneratingForUserId((prev) => (prev === targetUserId ? null : prev))
       return
     }
 
@@ -185,7 +186,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
         ? '已返回你今天尚未使用的邀请码。'
         : '今日邀请码已生成。',
     })
-    setIsGeneratingInvite(false)
+    setGeneratingForUserId((prev) => (prev === targetUserId ? null : prev))
   }
 
   const handleCopyInviteCode = async () => {
@@ -211,6 +212,7 @@ function LoginButton({ mode = 'compact', onLoginSuccess }: LoginButtonProps) {
 
   const handleLogout = async () => {
     setInviteState(EMPTY_INVITE_STATE)
+    setGeneratingForUserId(null)
     await logout()
   }
 
