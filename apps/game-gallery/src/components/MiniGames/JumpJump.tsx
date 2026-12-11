@@ -1,597 +1,726 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import Matter from 'matter-js'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import classNames from 'classnames'
+import { GameModal, type GameModalHint } from './shared/GameModal'
+import { useHiDpiCanvas } from './shared/useHiDpiCanvas'
+import {
+  getMiniGameMeta,
+  readMiniGameHighScore,
+  writeMiniGameHighScore,
+} from './shared/miniGameMeta'
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  JumpJumpEngine,
+  type JumpJumpRenderState,
+  type JumpPlatform,
+} from './jumpJumpEngine'
 import styles from './JumpJump.module.scss'
 
-// 游戏常量
-const CANVAS_WIDTH = 400
-const CANVAS_HEIGHT = 600
-const PLAYER_SIZE = 36
-const PLATFORM_WIDTH = 80
-const PLATFORM_HEIGHT = 16
-const MAX_POWER = 250
-const CENTER_BONUS_ZONE = 18
+type GameStatus = 'ready' | 'playing' | 'over'
 
-interface Platform {
-  x: number
-  y: number
-  width: number
-  body?: Matter.Body
+const MODAL_HINTS: readonly GameModalHint[] = [
+  { keys: ['Space', '长按'], label: '蓄力跳跃' },
+  { keys: ['Enter'], label: '开始/重开' },
+  { keys: ['Esc'], label: '退出' },
+]
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
 }
 
-interface Player {
-  body?: Matter.Body
-  charging: boolean
-  power: number
-  onGround: boolean
-  lastPlatformIndex: number
+function computeMaxCanvasHeight(): number {
+  if (typeof window === 'undefined') return CANVAS_HEIGHT
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  const isCompactViewport = window.innerWidth <= 640
+  const reservedChromeHeight = isCompactViewport ? 196 : 228
+  return Math.max(240, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - reservedChromeHeight)))
 }
+
+// ---------------------------------------------------------------------------
+// Modular Canvas 2D Render Layer
+// Each helper consumes read-only `JumpJumpRenderState` hooks (`chargeRatio`,
+// `squashX/Y`, `bullseyeHit`, `tippingDirection`, etc.) so visual/theme upgrades
+// can swap individual layers without touching physics or input logic.
+// ---------------------------------------------------------------------------
+
+function drawRoundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+): void {
+  const safeRadius = Math.min(radius, width / 2, height / 2)
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, width, height, safeRadius)
+    return
+  }
+  ctx.moveTo(x + safeRadius, y)
+  ctx.lineTo(x + width - safeRadius, y)
+  ctx.arcTo(x + width, y, x + width, y + safeRadius, safeRadius)
+  ctx.lineTo(x + width, y + height - safeRadius)
+  ctx.arcTo(x + width, y + height, x + width - safeRadius, y + height, safeRadius)
+  ctx.lineTo(x + safeRadius, y + height)
+  ctx.arcTo(x, y + height, x, y + height - safeRadius, safeRadius)
+  ctx.lineTo(x, y + safeRadius)
+  ctx.arcTo(x, y, x + safeRadius, y, safeRadius)
+}
+
+function drawSceneBackground(ctx: CanvasRenderingContext2D): void {
+  const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT)
+  bg.addColorStop(0, '#0b0d14')
+  bg.addColorStop(1, '#121622')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+}
+
+function drawSinglePlatform(
+  ctx: CanvasRenderingContext2D,
+  platform: JumpPlatform,
+  screenX: number,
+  screenY: number,
+  relation: 'past' | 'current' | 'next' | 'future'
+): void {
+  const radius = 6
+
+  if (relation === 'current') {
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)'
+  } else if (relation === 'next') {
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.36)'
+  } else if (relation === 'future') {
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.2)'
+  } else {
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'
+  }
+
+  ctx.beginPath()
+  drawRoundRectPath(ctx, screenX, screenY, platform.width, platform.height, radius)
+  ctx.fill()
+
+  // Subtle top lip highlight for crisp visual landing reference
+  ctx.fillStyle =
+    relation === 'current'
+      ? 'rgba(255, 255, 255, 0.95)'
+      : relation === 'next'
+        ? 'rgba(255, 255, 255, 0.35)'
+        : 'rgba(255, 255, 255, 0.12)'
+  ctx.fillRect(screenX + 4, screenY, Math.max(0, platform.width - 8), 2)
+
+  // Bullseye zone on upcoming target platforms (prominent on next, subtle preview on future)
+  if (relation === 'next' || relation === 'future') {
+    const centerScreenX = screenX + platform.width / 2
+    const bullseyeWidth = platform.bullseyeRadius * 2
+
+    ctx.save()
+    if (relation === 'next') {
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.88)'
+      ctx.shadowColor = 'rgba(34, 197, 94, 0.55)'
+      ctx.shadowBlur = 10
+    } else {
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.28)'
+    }
+    ctx.beginPath()
+    drawRoundRectPath(
+      ctx,
+      centerScreenX - platform.bullseyeRadius,
+      screenY,
+      bullseyeWidth,
+      platform.height,
+      Math.min(radius, platform.bullseyeRadius)
+    )
+    ctx.fill()
+
+    if (relation === 'next') {
+      ctx.shadowBlur = 0
+      ctx.fillStyle = '#ecfdf5'
+      ctx.beginPath()
+      ctx.arc(centerScreenX, screenY + platform.height / 2, 2.5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+}
+
+function drawPlatforms(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
+  const { platforms, currentPlatformIndex, camera } = state
+
+  for (let i = 0; i < platforms.length; i += 1) {
+    const platform = platforms[i]
+    const screenX = platform.x - camera.x
+    const screenY = platform.y - camera.y
+
+    if (
+      screenX + platform.width < -60 ||
+      screenX > CANVAS_WIDTH + 60 ||
+      screenY + platform.height < -60 ||
+      screenY > CANVAS_HEIGHT + 60
+    ) {
+      continue
+    }
+
+    const relation =
+      i === currentPlatformIndex
+        ? 'current'
+        : i === currentPlatformIndex + 1
+          ? 'next'
+          : i > currentPlatformIndex + 1
+            ? 'future'
+            : 'past'
+
+    drawSinglePlatform(ctx, platform, screenX, screenY, relation)
+  }
+}
+
+function drawLandingFeedbacks(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
+  const { feedbacks, camera } = state
+  if (feedbacks.length === 0) return
+
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+
+  for (const item of feedbacks) {
+    const progress = Math.min(1, item.ageMs / item.durationMs)
+    const alpha = Math.max(0, 1 - progress)
+    const screenX = item.x - camera.x
+    const screenY = item.y - camera.y
+
+    // Expanding bullseye ripple ring when hitting center target
+    if (item.bullseyeHit) {
+      const rippleRadius = 10 + progress * 34
+      ctx.strokeStyle = `rgba(74, 222, 128, ${(alpha * 0.85).toFixed(3)})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.ellipse(screenX, screenY + 24, rippleRadius, rippleRadius * 0.36, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+
+    const floatY = screenY - 12 - progress * 28
+    ctx.font = item.bullseyeHit
+      ? '700 15px system-ui, sans-serif'
+      : '600 13px system-ui, sans-serif'
+    ctx.fillStyle = item.bullseyeHit
+      ? `rgba(134, 239, 172, ${alpha.toFixed(3)})`
+      : `rgba(226, 232, 240, ${(alpha * 0.9).toFixed(3)})`
+
+    const label = item.bullseyeHit
+      ? `+${item.pointsAwarded}  ×${item.combo}`
+      : `+${item.pointsAwarded}`
+    ctx.fillText(label, screenX, floatY)
+  }
+
+  ctx.restore()
+}
+
+function drawPlayer(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
+  const { player, camera } = state
+  const screenX = player.x - camera.x
+  const screenY = player.y - camera.y
+  const r = player.radius
+
+  ctx.save()
+
+  if (player.phase === 'tipping') {
+    // Rotate around center while tumbling off the edge
+    ctx.translate(screenX, screenY)
+    ctx.rotate(player.angle)
+  } else {
+    // Anchor squash/stretch to bottom contact point so charging presses cleanly into the platform
+    ctx.translate(screenX, screenY + r)
+    ctx.scale(player.squashX, player.squashY)
+    ctx.translate(0, -r)
+  }
+
+  // Subtle glow cue proportional to chargeRatio
+  if (player.chargeRatio > 0) {
+    ctx.shadowColor = `rgba(168, 85, 247, ${(0.25 + player.chargeRatio * 0.55).toFixed(3)})`
+    ctx.shadowBlur = 8 + player.chargeRatio * 12
+  }
+
+  ctx.fillStyle = player.phase === 'tipping' ? '#fda4af' : '#f8fafc'
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.shadowBlur = 0
+
+  // Subtle inner rim & orientation dot (makes tipping tumble clearly visible)
+  ctx.strokeStyle =
+    player.chargeRatio > 0
+      ? `rgba(192, 132, 252, ${(0.45 + player.chargeRatio * 0.5).toFixed(3)})`
+      : 'rgba(15, 23, 42, 0.25)'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(0, 0, r - 1, 0, Math.PI * 2)
+  ctx.stroke()
+
+  ctx.fillStyle = player.phase === 'tipping' ? '#881337' : '#6366f1'
+  ctx.beginPath()
+  ctx.arc(r * 0.28, -r * 0.22, 3.2, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.restore()
+}
+
+function drawChargeIndicator(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
+  const { player, camera } = state
+  if (player.phase !== 'charging') return
+
+  const screenX = player.x - camera.x
+  const screenY = player.y - camera.y
+  const barWidth = 56
+  const barHeight = 5
+  const barX = screenX - barWidth / 2
+  const barY = screenY - player.radius * 2 - 10
+
+  ctx.save()
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)'
+  ctx.beginPath()
+  drawRoundRectPath(ctx, barX, barY, barWidth, barHeight, 3)
+  ctx.fill()
+
+  const fillWidth = barWidth * player.chargeRatio
+  if (fillWidth > 0.5) {
+    const grad = ctx.createLinearGradient(barX, barY, barX + barWidth, barY)
+    grad.addColorStop(0, '#818cf8')
+    grad.addColorStop(0.6, '#a855f7')
+    grad.addColorStop(1, '#f472b6')
+    ctx.fillStyle = grad
+    ctx.beginPath()
+    drawRoundRectPath(ctx, barX, barY, fillWidth, barHeight, 3)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+function renderJumpJumpScene(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
+  ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+  drawSceneBackground(ctx)
+  drawPlatforms(ctx, state)
+  drawLandingFeedbacks(ctx, state)
+  drawPlayer(ctx, state)
+  drawChargeIndicator(ctx, state)
+}
+
+// ---------------------------------------------------------------------------
+// JumpJump Component
+// ---------------------------------------------------------------------------
 
 export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [gameStatus, setGameStatus] = useState<'ready' | 'playing' | 'over'>('ready')
+  const gameMeta = getMiniGameMeta('jump')
+
+  const [gameStatus, setGameStatus] = useState<GameStatus>('ready')
   const [score, setScore] = useState(0)
   const [combo, setCombo] = useState(0)
-  const [bestScore, setBestScore] = useState(() => {
-    const saved = localStorage.getItem('jumpjump-best-score')
-    return saved ? parseInt(saved) : 0
-  })
+  const [bestScore, setBestScore] = useState<number>(() => readMiniGameHighScore('jump') ?? 0)
+  const [isNewRecord, setIsNewRecord] = useState(false)
+  const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(computeMaxCanvasHeight)
 
-  const engineRef = useRef<Matter.Engine | null>(null)
-  const playerRef = useRef<Player>({
-    charging: false,
-    power: 0,
-    onGround: false,
-    lastPlatformIndex: 0,
-  })
-  const platformsRef = useRef<Platform[]>([])
-  const currentPlatformRef = useRef(0)
-  const animationFrameRef = useRef<number | undefined>(undefined)
-  const mouseDownRef = useRef(false)
-  const comboRef = useRef(0) // 使用 ref 存储 combo，避免依赖
+  const boardContainerRef = useRef<HTMLDivElement | null>(null)
+  const engineRef = useRef<JumpJumpEngine | null>(null)
+  const rafIdRef = useRef<number | null>(null)
+  const lastFrameTimeRef = useRef<number | null>(null)
 
-  // 初始化平台
-  const initPlatforms = useCallback(() => {
-    const platforms: Platform[] = []
-    platforms.push({
-      x: CANVAS_WIDTH / 2 - PLATFORM_WIDTH / 2,
-      y: 400,
-      width: PLATFORM_WIDTH,
-    })
+  const statusRef = useRef<GameStatus>('ready')
+  const bestScoreRef = useRef<number>(bestScore)
+  const initialBestScoreRef = useRef<number>(bestScore)
 
-    for (let i = 1; i < 10; i++) {
-      const lastPlatform = platforms[i - 1]
-      const distance = 100 + Math.random() * 100
-      const angle = (Math.random() * 60 - 30) * (Math.PI / 180)
+  // Input state refs (cleared cleanly on start, blur, visibilitychange, and cancel)
+  const activePointerIdRef = useRef<number | null>(null)
+  const spaceHeldRef = useRef<boolean>(false)
+  const pendingStartKeyRef = useRef<string | null>(null)
 
-      platforms.push({
-        x: lastPlatform.x + Math.cos(angle) * distance,
-        y: lastPlatform.y - 80 - Math.random() * 40,
-        width: 60 + Math.random() * 40,
-      })
-    }
+  const drawCurrentFrameRef = useRef<() => void>(() => {})
+  const getContextRef = useRef<() => CanvasRenderingContext2D | null>(() => null)
 
-    return platforms
+  const handleCanvasResize = useCallback(() => {
+    drawCurrentFrameRef.current()
   }, [])
 
-  // 添加新平台
-  const addNewPlatform = useCallback(() => {
-    if (!engineRef.current) return
+  const { canvasRef, getContext } = useHiDpiCanvas({
+    logicalWidth: CANVAS_WIDTH,
+    logicalHeight: CANVAS_HEIGHT,
+    containerRef: boardContainerRef,
+    maxDisplayHeight,
+    onResize: handleCanvasResize,
+  })
 
-    const lastPlatform = platformsRef.current[platformsRef.current.length - 1]
-    const distance = 100 + Math.random() * 100
-    const angle = (Math.random() * 60 - 30) * (Math.PI / 180)
+  const drawCurrentFrame = useCallback(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    const ctx = getContext()
+    if (!ctx) return
+    renderJumpJumpScene(ctx, engine.getRenderState())
+  }, [getContext])
 
-    const newPlatform: Platform = {
-      x: lastPlatform.x + Math.cos(angle) * distance,
-      y: lastPlatform.y - 80 - Math.random() * 40,
-      width: 60 + Math.random() * 40,
+  useEffect(() => {
+    getContextRef.current = getContext
+    drawCurrentFrameRef.current = drawCurrentFrame
+  }, [drawCurrentFrame, getContext])
+
+  // Track viewport height so the 2:3 canvas stays fully visible without scrolling on 720p & mobile
+  useEffect(() => {
+    const updateHeight = () => {
+      setMaxDisplayHeight(computeMaxCanvasHeight())
     }
-
-    // 创建物理刚体（传感器模式）
-    const body = Matter.Bodies.rectangle(
-      newPlatform.x + newPlatform.width / 2,
-      newPlatform.y + PLATFORM_HEIGHT / 2,
-      newPlatform.width,
-      PLATFORM_HEIGHT,
-      {
-        isStatic: true,
-        isSensor: true, // 传感器模式
-        label: 'platform',
-      }
-    )
-    newPlatform.body = body
-    Matter.World.add(engineRef.current.world, body)
-
-    platformsRef.current.push(newPlatform)
-
-    // 移除旧平台
-    if (platformsRef.current.length > 10) {
-      const oldPlatform = platformsRef.current.shift()
-      if (oldPlatform?.body) {
-        Matter.World.remove(engineRef.current.world, oldPlatform.body)
-      }
-      currentPlatformRef.current--
-      playerRef.current.lastPlatformIndex--
+    window.addEventListener('resize', updateHeight)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', updateHeight)
+    return () => {
+      window.removeEventListener('resize', updateHeight)
+      vv?.removeEventListener('resize', updateHeight)
     }
   }, [])
 
-  // 初始化物理引擎
-  const initPhysics = useCallback(() => {
-    // 创建物理引擎
-    const engine = Matter.Engine.create({
-      gravity: { x: 0, y: 0.6 },
-    })
-    engineRef.current = engine
-
-    // 生成平台
-    const platforms = initPlatforms()
-    platformsRef.current = platforms
-
-    // 为每个平台创建刚体（使用传感器模式）
-    platforms.forEach((platform) => {
-      const body = Matter.Bodies.rectangle(
-        platform.x + platform.width / 2,
-        platform.y + PLATFORM_HEIGHT / 2,
-        platform.width,
-        PLATFORM_HEIGHT,
-        {
-          isStatic: true,
-          isSensor: true, // 设置为传感器，只检测碰撞不产生物理响应
-          label: 'platform',
+  const resetInputRefs = useCallback(() => {
+    const canvas = canvasRef.current
+    const pointerId = activePointerIdRef.current
+    if (canvas && pointerId !== null) {
+      try {
+        if (canvas.hasPointerCapture(pointerId)) {
+          canvas.releasePointerCapture(pointerId)
         }
-      )
-      platform.body = body
-      Matter.World.add(engine.world, body)
-    })
-
-    // 创建玩家刚体
-    const startPlatform = platforms[0]
-    const playerBody = Matter.Bodies.circle(
-      startPlatform.x + startPlatform.width / 2,
-      startPlatform.y - PLAYER_SIZE / 2,
-      PLAYER_SIZE / 2,
-      {
-        friction: 0.001,
-        frictionAir: 0.02, // 空气阻力，模拟原版的 vx *= 0.98
-        restitution: 0,
-        density: 0.04,
-        label: 'player',
+      } catch {
+        // Ignore if capture was already released by the browser
       }
-    )
-    Matter.World.add(engine.world, playerBody)
-    playerRef.current.body = playerBody
-    playerRef.current.onGround = true
-    playerRef.current.lastPlatformIndex = 0
+    }
+    activePointerIdRef.current = null
+    spaceHeldRef.current = false
+    pendingStartKeyRef.current = null
+    lastFrameTimeRef.current = null
+  }, [canvasRef])
 
-    // 碰撞检测（使用传感器，需要手动控制位置）
-    Matter.Events.on(engine, 'collisionStart', (event: Matter.IEventCollision<Matter.Engine>) => {
-      event.pairs.forEach((pair: Matter.Pair) => {
-        const { bodyA, bodyB } = pair
+  const cancelActiveCharge = useCallback(() => {
+    resetInputRefs()
+    const didCancel = engineRef.current?.cancelCharge()
+    if (didCancel) {
+      drawCurrentFrameRef.current()
+    }
+  }, [resetInputRefs])
 
-        // 检查是否是玩家与平台的碰撞
-        if (
-          (bodyA.label === 'player' && bodyB.label === 'platform') ||
-          (bodyB.label === 'player' && bodyA.label === 'platform')
-        ) {
-          const player = bodyA.label === 'player' ? bodyA : bodyB
-          const platform = bodyA.label === 'platform' ? bodyA : bodyB
+  const initEngineAndDraw = useCallback(() => {
+    resetInputRefs()
+    if (!engineRef.current) {
+      engineRef.current = new JumpJumpEngine()
+    } else {
+      engineRef.current.reset()
+    }
+    drawCurrentFrameRef.current()
+  }, [resetInputRefs])
 
-          // 找到对应的平台索引
-          const platformIndex = platformsRef.current.findIndex((p) => p.body === platform)
-          const platformData = platformsRef.current[platformIndex]
-
-          // 计算玩家底部和平台顶部的距离
-          const playerBottom = player.position.y + PLAYER_SIZE / 2
-          const platformTop = platformData.y
-
-          // 只有当玩家从上方落下，且接近平台顶部时才算落地
-          if (
-            player.velocity.y > 0 &&
-            !playerRef.current.onGround &&
-            playerBottom >= platformTop - 10 && // 提前一点触发，避免穿透
-            playerBottom <= platformTop + 10 &&
-            platformIndex > playerRef.current.lastPlatformIndex
-          ) {
-            // 记录落地瞬间的 X 位置
-            const landingX = player.position.x
-            const landingY = platformTop - PLAYER_SIZE / 2
-
-            // 立即设置为静态并移动到正确位置
-            Matter.Body.setStatic(player, true)
-            Matter.Body.setPosition(player, { x: landingX, y: landingY })
-            Matter.Body.setVelocity(player, { x: 0, y: 0 })
-            Matter.Body.setAngularVelocity(player, 0)
-
-            // 标记为在地面上
-            playerRef.current.onGround = true
-
-            // 检查是否落在中心
-            const centerX = platformData.x + platformData.width / 2
-            const distance = Math.abs(landingX - centerX)
-
-            if (distance <= CENTER_BONUS_ZONE) {
-              // 完美落点
-              const oldCombo = comboRef.current
-              const newCombo = oldCombo + 1
-              comboRef.current = newCombo
-              setCombo(newCombo)
-              setScore((prev) => prev + 2 + oldCombo) // 使用旧的 combo 值计算分数
-            } else {
-              // 普通落点
-              comboRef.current = 0
-              setCombo(0)
-              setScore((prev) => prev + 1)
-            }
-
-            playerRef.current.lastPlatformIndex = platformIndex
-            currentPlatformRef.current = platformIndex
-            addNewPlatform()
-          }
-        }
-      })
-    })
-
-    currentPlatformRef.current = 0
-  }, [initPlatforms, addNewPlatform]) // 移除 combo 依赖，避免重复注册事件
-
-  // 初始化游戏
-  const initGame = useCallback(() => {
-    // 清理旧的物理世界
-    if (engineRef.current) {
-      Matter.Engine.clear(engineRef.current)
-      Matter.World.clear(engineRef.current.world, false)
+  const startGame = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
     }
 
-    initPhysics()
-    playerRef.current.charging = false
-    playerRef.current.power = 0
-    comboRef.current = 0 // 重置 combo ref
+    initEngineAndDraw()
+    initialBestScoreRef.current = bestScoreRef.current
+
     setScore(0)
     setCombo(0)
-  }, [initPhysics])
-
-  // 开始游戏
-  const startGame = useCallback(() => {
-    initGame()
+    setIsNewRecord(false)
+    statusRef.current = 'playing'
     setGameStatus('playing')
-  }, [initGame])
+  }, [initEngineAndDraw])
 
-  // 绘制函数
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+  // Mount / unmount lifecycle: create engine once, draw first frame immediately, dispose cleanly
+  useEffect(() => {
+    const engine = new JumpJumpEngine()
+    engineRef.current = engine
+    drawCurrentFrameRef.current()
 
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const player = playerRef.current
-    if (!player.body) return
-
-    // 圆角矩形辅助函数
-    const drawRoundRect = (x: number, y: number, width: number, height: number, radius: number) => {
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(x, y, width, height, radius)
-      } else {
-        ctx.moveTo(x + radius, y)
-        ctx.lineTo(x + width - radius, y)
-        ctx.arcTo(x + width, y, x + width, y + radius, radius)
-        ctx.lineTo(x + width, y + height - radius)
-        ctx.arcTo(x + width, y + height, x + width - radius, y + height, radius)
-        ctx.lineTo(x + radius, y + height)
-        ctx.arcTo(x, y + height, x, y + height - radius, radius)
-        ctx.lineTo(x, y + radius)
-        ctx.arcTo(x, y, x + radius, y, radius)
+    return () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = null
       }
+      engine.disposePhysics()
+      engineRef.current = null
     }
+  }, [])
 
-    // 清空画布
-    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-
-    // 计算相机偏移（跟随玩家）
-    const cameraX = player.body.position.x - CANVAS_WIDTH / 2
-    const cameraY = player.body.position.y - CANVAS_HEIGHT * 0.7
-
-    // 绘制平台
-    platformsRef.current.forEach((platform, index) => {
-      const x = platform.x - cameraX
-      const y = platform.y - cameraY
-
-      if (x > -100 && x < CANVAS_WIDTH + 100 && y > -50 && y < CANVAS_HEIGHT + 50) {
-        const radius = 8
-
-        // 判断平台类型
-        const isCurrentPlatform = index === currentPlatformRef.current
-        const isNextPlatform = index === currentPlatformRef.current + 1
-
-        // 平台样式（先绘制底层）
-        if (isCurrentPlatform) {
-          // 当前平台：纯白色
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
-        } else if (isNextPlatform) {
-          // 下一个平台：暗色
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.3)'
-        } else {
-          // 其他平台：很暗
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'
-        }
-
-        // 绘制平台底层
-        ctx.beginPath()
-        drawRoundRect(x, y, platform.width, PLATFORM_HEIGHT, radius)
-        ctx.fill()
-
-        // 绘制中心区域（只在下一个平台显示）
-        if (isNextPlatform) {
-          // 下一个平台的中心点：亮绿色高亮
-          const centerX = x + platform.width / 2
-          ctx.fillStyle = 'rgba(34, 197, 94, 0.9)' // 亮绿色
-          ctx.shadowColor = 'rgba(34, 197, 94, 0.6)'
-          ctx.shadowBlur = 12
-          ctx.beginPath()
-          drawRoundRect(
-            centerX - CENTER_BONUS_ZONE,
-            y,
-            CENTER_BONUS_ZONE * 2,
-            PLATFORM_HEIGHT,
-            radius
-          )
-          ctx.fill()
-          ctx.shadowBlur = 0
-        }
-      }
-    })
-
-    // 绘制玩家
-    const playerX = player.body.position.x - cameraX
-    const playerY = player.body.position.y - cameraY
-    ctx.fillStyle = '#ffffff'
-    ctx.beginPath()
-    ctx.arc(playerX, playerY, PLAYER_SIZE / 2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.closePath()
-
-    // 绘制蓄力条
-    if (player.charging) {
-      const barWidth = 50
-      const barHeight = 4
-      const barX = playerX - barWidth / 2
-      const barY = playerY - PLAYER_SIZE - 10
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'
-      ctx.fillRect(barX, barY, barWidth, barHeight)
-
-      const powerRatio = player.power / MAX_POWER
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(barX, barY, barWidth * powerRatio, barHeight)
-    }
-
-    // 绘制连击数
-    if (combo > 1) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
-      ctx.font = '600 20px Arial'
-      ctx.textAlign = 'center'
-      ctx.fillText(`${combo}x`, CANVAS_WIDTH / 2, 40)
-    }
-  }, [combo])
-
-  // 游戏主循环
+  // Single stable rAF loop (depends only on gameStatus, never destroyed on score/combo/resize updates)
   useEffect(() => {
     if (gameStatus !== 'playing') {
-      draw()
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = null
+      }
+      lastFrameTimeRef.current = null
+      drawCurrentFrameRef.current()
       return
     }
 
-    const gameLoop = () => {
-      const player = playerRef.current
+    let cancelled = false
+
+    const tick = (now: number) => {
+      if (cancelled || statusRef.current !== 'playing') return
       const engine = engineRef.current
+      if (!engine) return
 
-      if (!player.body || !engine) return
+      const rawDt =
+        lastFrameTimeRef.current === null ? 0 : Math.max(0, now - lastFrameTimeRef.current)
+      lastFrameTimeRef.current = now
 
-      // 蓄力
-      if (player.charging && mouseDownRef.current) {
-        player.power = Math.min(player.power + 5, MAX_POWER)
-      }
+      const stepResult = engine.step(rawDt)
+      const renderState = engine.getRenderState()
 
-      // 更新物理世界（只在玩家不在地面且不在蓄力时）
-      if (!player.charging && !player.onGround) {
-        Matter.Engine.update(engine, 1000 / 60)
-      }
-
-      // 检查失败（掉落太远）
-      if (platformsRef.current.length > 0) {
-        const lowestPlatformY = Math.max(...platformsRef.current.map((p) => p.y))
-        if (player.body.position.y > lowestPlatformY + CANVAS_HEIGHT / 2) {
-          setGameStatus('over')
-          if (score > bestScore) {
-            setBestScore(score)
-            localStorage.setItem('jumpjump-best-score', score.toString())
-          }
-          return
+      if (stepResult.scoreChanged) {
+        setScore(renderState.score)
+        if (renderState.score > bestScoreRef.current) {
+          const saved = writeMiniGameHighScore('jump', renderState.score) ?? renderState.score
+          bestScoreRef.current = saved
+          setBestScore(saved)
         }
       }
 
-      draw()
-      animationFrameRef.current = requestAnimationFrame(gameLoop)
+      if (stepResult.comboChanged) {
+        setCombo(renderState.combo)
+      }
+
+      const ctx = getContextRef.current()
+      if (ctx) {
+        renderJumpJumpScene(ctx, renderState)
+      }
+
+      if (stepResult.gameOverTriggered) {
+        const finalScore = renderState.score
+        const achievedNewRecord = finalScore > initialBestScoreRef.current && finalScore > 0
+        if (finalScore > bestScoreRef.current) {
+          const saved = writeMiniGameHighScore('jump', finalScore) ?? finalScore
+          bestScoreRef.current = saved
+          setBestScore(saved)
+        }
+        resetInputRefs()
+        setIsNewRecord(achievedNewRecord)
+        statusRef.current = 'over'
+        setGameStatus('over')
+        rafIdRef.current = null
+        return
+      }
+
+      rafIdRef.current = window.requestAnimationFrame(tick)
     }
 
-    animationFrameRef.current = requestAnimationFrame(gameLoop)
+    lastFrameTimeRef.current = null
+    rafIdRef.current = window.requestAnimationFrame(tick)
 
     return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current)
+      cancelled = true
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = null
+      }
+      lastFrameTimeRef.current = null
+    }
+  }, [gameStatus, resetInputRefs])
+
+  // Cancel active charge & freeze frame clock on window blur or tab hidden
+  useEffect(() => {
+    const handleBlur = () => {
+      cancelActiveCharge()
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        cancelActiveCharge()
+      } else {
+        lastFrameTimeRef.current = null
       }
     }
-  }, [gameStatus, draw, score, bestScore, combo])
 
-  // 处理跳跃
-  const handleMouseDown = useCallback(() => {
-    if (gameStatus !== 'playing') return
-
-    const player = playerRef.current
-    if (player.onGround && !player.charging && player.body) {
-      player.charging = true
-      player.power = 0
-      mouseDownRef.current = true
-
-      // 停止物理更新，保持玩家静止
-      Matter.Body.setVelocity(player.body, { x: 0, y: 0 })
-      Matter.Body.setStatic(player.body, true)
+    window.addEventListener('blur', handleBlur)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      window.removeEventListener('blur', handleBlur)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [gameStatus])
+  }, [cancelActiveCharge])
 
-  const handleMouseUp = useCallback(() => {
-    if (gameStatus !== 'playing') return
-
-    const player = playerRef.current
-    if (player.charging && player.body) {
-      // 计算跳跃力度
-      const angle = -75 * (Math.PI / 180)
-      const power = Math.max(player.power / MAX_POWER, 0.3)
-      const jumpForce = 6 + power * 9 // 降低跳跃高度
-
-      // 恢复动态状态并施加速度
-      Matter.Body.setStatic(player.body, false)
-      Matter.Body.setVelocity(player.body, {
-        x: Math.cos(angle) * jumpForce,
-        y: Math.sin(angle) * jumpForce,
-      })
-
-      player.charging = false
-      player.power = 0
-      player.onGround = false
-      mouseDownRef.current = false
-    }
-  }, [gameStatus])
-
-  // 键盘控制
+  // Keyboard controls: guard e.repeat first; Space/Enter keyup starts/restarts cleanly without charging first jump
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && gameStatus === 'playing') {
+      if (e.repeat) return
+      if (isEditableElement(e.target)) return
+
+      const currentStatus = statusRef.current
+
+      if (currentStatus === 'ready' || currentStatus === 'over') {
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault()
+          pendingStartKeyRef.current = e.code
+        }
+        return
+      }
+
+      if (currentStatus === 'playing' && e.code === 'Space') {
         e.preventDefault()
-        handleMouseDown()
+        if (!spaceHeldRef.current && activePointerIdRef.current === null) {
+          if (engineRef.current?.startCharge()) {
+            spaceHeldRef.current = true
+          }
+        }
       }
     }
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && gameStatus === 'playing') {
+      if (pendingStartKeyRef.current !== null && e.code === pendingStartKeyRef.current) {
         e.preventDefault()
-        handleMouseUp()
+        pendingStartKeyRef.current = null
+        if (statusRef.current === 'ready' || statusRef.current === 'over') {
+          startGame()
+        }
+        return
+      }
+
+      if (e.code === 'Space' && spaceHeldRef.current) {
+        e.preventDefault()
+        spaceHeldRef.current = false
+        if (statusRef.current === 'playing') {
+          engineRef.current?.releaseCharge()
+        }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
-
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
     }
-  }, [gameStatus, handleMouseDown, handleMouseUp])
+  }, [startGame])
 
-  // 鼠标/触摸控制
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+  // Unified Pointer Events with setPointerCapture
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (statusRef.current !== 'playing') return
+    if (!e.isPrimary) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (activePointerIdRef.current !== null || spaceHeldRef.current) return
 
-    const onMouseDown = (e: MouseEvent | TouchEvent) => {
-      e.preventDefault()
-      handleMouseDown()
-    }
-
-    const onMouseUp = (e: MouseEvent | TouchEvent) => {
-      e.preventDefault()
-      handleMouseUp()
-    }
-
-    canvas.addEventListener('mousedown', onMouseDown)
-    canvas.addEventListener('mouseup', onMouseUp)
-    canvas.addEventListener('touchstart', onMouseDown)
-    canvas.addEventListener('touchend', onMouseUp)
-
-    return () => {
-      canvas.removeEventListener('mousedown', onMouseDown)
-      canvas.removeEventListener('mouseup', onMouseUp)
-      canvas.removeEventListener('touchstart', onMouseDown)
-      canvas.removeEventListener('touchend', onMouseUp)
-    }
-  }, [handleMouseDown, handleMouseUp])
-
-  // 初始化
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    initGame()
-
-    return () => {
-      // 清理物理引擎
-      if (engineRef.current) {
-        Matter.Engine.clear(engineRef.current)
+    e.preventDefault()
+    if (engineRef.current?.startCharge()) {
+      activePointerIdRef.current = e.pointerId
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        // Ignore when synthetic events do not support pointer capture
       }
     }
-  }, [initGame])
+  }, [])
+
+  const handlePointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current === null || e.pointerId !== activePointerIdRef.current) return
+
+    e.preventDefault()
+    activePointerIdRef.current = null
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } catch {
+      // Ignore if pointer capture already ended
+    }
+
+    if (statusRef.current === 'playing') {
+      engineRef.current?.releaseCharge()
+    }
+  }, [])
+
+  const handlePointerCancelOrLost = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current === null || e.pointerId !== activePointerIdRef.current) return
+    activePointerIdRef.current = null
+    const didCancel = engineRef.current?.cancelCharge()
+    if (didCancel) {
+      drawCurrentFrameRef.current()
+    }
+  }, [])
+
+  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault()
+  }, [])
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.gameContainer}>
-        <div className={styles.header}>
-          <h2>跳一跳</h2>
-          <button onClick={onClose} className={styles.closeBtn}>
-            ✕
-          </button>
+    <GameModal
+      title={gameMeta?.name ?? '跳一跳'}
+      categoryLabel={gameMeta?.categoryLabel ?? '敏捷'}
+      accentColor={gameMeta?.accent ?? '#a855f7'}
+      accentRgb={gameMeta?.accentRgb ?? '168, 85, 247'}
+      onClose={onClose}
+      maxWidth="sm"
+      compactBody
+      hints={MODAL_HINTS}
+    >
+      <div className={styles.wrapper}>
+        <div className={styles.statsBar} aria-live="polite">
+          <div className={styles.stat}>
+            <span className={styles.statLabel}>得分</span>
+            <span className={styles.statValue}>{score}</span>
+          </div>
+          <div
+            className={classNames(styles.stat, styles.statCombo, {
+              [styles.statComboActive]: combo > 0,
+            })}
+          >
+            <span className={styles.statLabel}>连击</span>
+            <span className={styles.statValue}>{combo > 0 ? `×${combo}` : '—'}</span>
+          </div>
+          <div className={styles.stat}>
+            <span className={styles.statLabel}>最高分</span>
+            <span className={styles.statValue}>{bestScore}</span>
+          </div>
         </div>
 
-        <div className={styles.statsBar}>
-          <div className={styles.stat}>得分: {score}</div>
-          <div className={styles.stat}>最高: {bestScore}</div>
-          {combo > 1 && <div className={styles.statCombo}>{combo}x 连击</div>}
-        </div>
+        <div ref={boardContainerRef} className={styles.gameBoard}>
+          <div className={styles.canvasFrame}>
+            <canvas
+              ref={canvasRef}
+              className={styles.canvas}
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerCancelOrLost}
+              onLostPointerCapture={handlePointerCancelOrLost}
+              onContextMenu={handleContextMenu}
+              aria-label="跳一跳游戏画布"
+            />
 
-        <div className={styles.gameBoard}>
-          <canvas
-            ref={canvasRef}
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
-            className={styles.canvas}
-          />
-
-          {gameStatus === 'ready' && (
-            <div className={styles.messageOverlay}>
-              <div className={styles.message}>
-                <h3>准备开始</h3>
-                <p>长按空格或屏幕蓄力，松开跳跃</p>
-                <p className={styles.hint}>落在中心区域获得连击</p>
-                <button onClick={startGame} className={styles.btn}>
-                  开始游戏
-                </button>
-              </div>
-            </div>
-          )}
-
-          {gameStatus === 'over' && (
-            <div className={styles.messageOverlay}>
-              <div className={styles.message}>
-                <h3>游戏结束</h3>
-                <div className={styles.scoreBox}>
-                  <p className={styles.finalScore}>
-                    本次得分: <strong>{score}</strong>
-                  </p>
-                  <p className={styles.bestScoreText}>
-                    最高分: <strong>{bestScore}</strong>
-                  </p>
+            {gameStatus === 'ready' && (
+              <div className={styles.messageOverlay}>
+                <div className={styles.message}>
+                  <h3>准备起跳</h3>
+                  <p>长按屏幕或空格键蓄力，松开起跳</p>
+                  <p className={styles.hint}>命中绿色靶心触发连击加分，支持跨台大跳</p>
+                  <button type="button" onClick={startGame} className={styles.btn}>
+                    开始游戏
+                  </button>
                 </div>
-                {score === bestScore && score > 0 && <p className={styles.congrats}>新纪录</p>}
-                <button onClick={startGame} className={styles.btn}>
-                  再来一次
-                </button>
               </div>
-            </div>
-          )}
-        </div>
+            )}
 
-        <div className={styles.instructions}>
-          <p>长按空格或屏幕蓄力，松开跳跃</p>
-          <p>落在中心获得连击加分</p>
+            {gameStatus === 'over' && (
+              <div className={styles.messageOverlay}>
+                <div className={styles.message}>
+                  <h3>游戏结束</h3>
+                  <div className={styles.scoreBox}>
+                    <p className={styles.finalScore}>
+                      本次得分 <strong>{score}</strong>
+                    </p>
+                    <p className={styles.bestScoreText}>
+                      历史最高 <strong>{bestScore}</strong>
+                    </p>
+                  </div>
+                  {isNewRecord && <p className={styles.congrats}>新纪录</p>}
+                  <button type="button" onClick={startGame} className={styles.btn}>
+                    再来一次
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </GameModal>
   )
 }
