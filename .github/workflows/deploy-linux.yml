@@ -41,11 +41,11 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ inputs.force_home != true }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - id: filter
         if: ${{ inputs.force_home != true }}
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             web:
@@ -106,11 +106,11 @@ jobs:
       GODOT_CHANGED: ${{ needs.changes.outputs.godot }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || (inputs.force_home == true && 'main' || '') }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: 'npm'

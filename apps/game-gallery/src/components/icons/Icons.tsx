@@ -4,8 +4,8 @@
  */
 
 import React from 'react'
-import { useIconStyle } from './IconStyleContext'
-import type { IconStyle } from './IconStyleContext'
+import { useIconStyle } from './useIconStyle'
+import type { IconStyle } from './useIconStyle'
 
 import * as Pixel from './PixelIcons'
 import * as Cyberpunk from './CyberpunkIcons'
