@@ -5,6 +5,7 @@ import { useAuth } from '@degenerates/auth'
 import { AppHeader } from '@degenerates/ui'
 import { GameItem } from '../components/GameItem'
 import { SearchBar, type SearchResult } from '../components/SearchBar'
+import type { TargetMiniGameRequest } from '../components/MiniGames'
 import type { Game } from '../types'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -95,6 +96,7 @@ function HomePage() {
   const [showSteamSearch, setShowSteamSearch] = useState(false)
   const [mainTab, setMainTab] = useState<'steamgames' | 'playground' | 'server'>('steamgames')
   const [activeTab, setActiveTab] = useState<'playing' | 'queueing' | 'completion'>('playing')
+  const [pendingMiniGame, setPendingMiniGame] = useState<TargetMiniGameRequest | null>(null)
   const [statusCounts, setStatusCounts] = useState<Record<GameStatus, number>>({
     playing: 0,
     queueing: 0,
@@ -239,8 +241,14 @@ function HomePage() {
         setHighlightId(result.id)
         setTimeout(() => setHighlightId(null), 2000)
       }, 100)
+    } else if (result.type === 'mini-game') {
+      setPendingMiniGame({ id: result.id, nonce: Date.now() })
     }
   }
+
+  const handleTargetMiniGameHandled = useCallback(() => {
+    setPendingMiniGame(null)
+  }, [])
 
   const handleAddGameFromSteam = async (
     name: string,
@@ -791,7 +799,11 @@ function HomePage() {
                 </div>
               }
             >
-              <MiniGames onClose={() => {}} />
+              <MiniGames
+                onClose={() => {}}
+                targetGameRequest={pendingMiniGame}
+                onTargetGameHandled={handleTargetMiniGameHandled}
+              />
             </Suspense>
           ) : isLoading || (isInitializing && !isAuthenticated) ? (
             <div className={styles.skeletonGrid} aria-label="加载游戏库中">
