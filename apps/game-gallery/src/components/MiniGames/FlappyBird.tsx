@@ -1,370 +1,456 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Pause, Play, RotateCcw, Trophy } from 'lucide-react'
+import {
+  GameModal,
+  getMiniGameMeta,
+  readMiniGameHighScore,
+  useHiDpiCanvas,
+  writeMiniGameHighScore,
+  type GameModalHint,
+} from './shared'
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  clampDeltaSeconds,
+  createInitialEngineState,
+  flapFlappyEngine,
+  getDifficultyTier,
+  pauseFlappyEngine,
+  restartFlappyEngine,
+  stepFlappyEngine,
+  togglePauseFlappyEngine,
+  type FlappyDifficultyTier,
+  type FlappyEngineState,
+  type FlappyGameState,
+} from '../../utils/flappyBird'
+import { renderFlappyScene } from '../../utils/flappyBirdRenderer'
 import styles from './FlappyBird.module.scss'
 
-// 游戏常量
-const CANVAS_WIDTH = 400
-const CANVAS_HEIGHT = 600
-const BIRD_SIZE = 34
-const BIRD_X = 80
-const GRAVITY = 0.12
-const JUMP_STRENGTH = -4.2
-const PIPE_WIDTH = 70
-const PIPE_GAP = 210
-const PIPE_SPEED = 1.3
-
-interface Bird {
-  y: number
-  velocity: number
+interface FlappyHudSnapshot {
+  gameState: FlappyGameState
+  score: number
+  bestScore: number
+  isNewRecord: boolean
+  tier: FlappyDifficultyTier
 }
 
-interface Pipe {
-  x: number
-  topHeight: number
-  passed: boolean
+const FLAPPY_META = getMiniGameMeta('flappy')
+
+const FLAPPY_HINTS: readonly GameModalHint[] = [
+  { keys: ['Space', '↑', 'W'], label: '起跳 / 点击屏幕' },
+  { keys: ['P'], label: '暂停 / 继续' },
+  { keys: ['Esc'], label: '退出' },
+]
+
+function computeMaxCanvasHeight(): number {
+  if (typeof window === 'undefined') {
+    return CANVAS_HEIGHT
+  }
+  const viewportWidth = window.visualViewport?.width ?? window.innerWidth
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  const isCompactViewport = viewportWidth <= 640
+  // Reserve vertical space for GameModal backdrop padding, header, footer, compact body padding, and buffer
+  const modalChromeHeight = isCompactViewport ? 136 : 168
+  return Math.max(240, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - modalChromeHeight)))
+}
+
+function toHudSnapshot(engine: FlappyEngineState): FlappyHudSnapshot {
+  return {
+    gameState: engine.state,
+    score: engine.score,
+    bestScore: engine.bestScore,
+    isNewRecord: engine.isNewRecord,
+    tier: getDifficultyTier(engine.score),
+  }
 }
 
 export const FlappyBird: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [gameStatus, setGameStatus] = useState<'ready' | 'playing' | 'over'>('ready')
-  const [score, setScore] = useState(0)
-  const [bestScore, setBestScore] = useState(() => {
-    const saved = localStorage.getItem('flappybird-best-score')
-    return saved ? parseInt(saved) : 0
-  })
+  const stageWrapperRef = useRef<HTMLDivElement | null>(null)
+  const [maxCanvasHeight, setMaxCanvasHeight] = useState<number>(() => computeMaxCanvasHeight())
 
-  const birdRef = useRef<Bird>({
-    y: CANVAS_HEIGHT / 2,
-    velocity: 0,
-  })
-  const pipesRef = useRef<Pipe[]>([])
-  const animationFrameRef = useRef<number | undefined>(undefined)
-  const frameCountRef = useRef(0)
+  const [initialEngine] = useState<FlappyEngineState>(() =>
+    createInitialEngineState(readMiniGameHighScore('flappy') ?? 0)
+  )
+  const engineRef = useRef<FlappyEngineState>(initialEngine)
+  const lastFrameTimeRef = useRef<number | null>(null)
 
-  // 初始化游戏
-  const initGame = useCallback(() => {
-    birdRef.current = {
-      y: CANVAS_HEIGHT / 2,
-      velocity: 0,
-    }
-    pipesRef.current = [
-      {
-        x: CANVAS_WIDTH,
-        topHeight: Math.random() * (CANVAS_HEIGHT - PIPE_GAP - 100) + 50,
-        passed: false,
-      },
-    ]
-    setScore(0)
-    frameCountRef.current = 0
-  }, [])
+  const [hud, setHud] = useState<FlappyHudSnapshot>(() => toHudSnapshot(initialEngine))
 
-  // 开始游戏
-  const startGame = useCallback(() => {
-    initGame()
-    setGameStatus('playing')
-  }, [initGame])
-
-  // 小鸟跳跃
-  const jump = useCallback(() => {
-    if (gameStatus === 'ready') {
-      startGame()
-      birdRef.current.velocity = JUMP_STRENGTH
-    } else if (gameStatus === 'playing') {
-      birdRef.current.velocity = JUMP_STRENGTH
-    }
-  }, [gameStatus, startGame])
-
-  // 绘制函数
-  const draw = useCallback((currentScore?: number, status?: string) => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    // 清空画布
-    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-
-    // 绘制管道
-    pipesRef.current.forEach((pipe) => {
-      // 上管道
-      ctx.fillStyle = '#22c55e'
-      ctx.fillRect(pipe.x, 0, PIPE_WIDTH, pipe.topHeight)
-      ctx.strokeStyle = '#166534'
-      ctx.lineWidth = 3
-      ctx.strokeRect(pipe.x, 0, PIPE_WIDTH, pipe.topHeight)
-
-      // 下管道
-      ctx.fillStyle = '#22c55e'
-      ctx.fillRect(
-        pipe.x,
-        pipe.topHeight + PIPE_GAP,
-        PIPE_WIDTH,
-        CANVAS_HEIGHT - pipe.topHeight - PIPE_GAP
-      )
-      ctx.strokeStyle = '#166534'
-      ctx.lineWidth = 3
-      ctx.strokeRect(
-        pipe.x,
-        pipe.topHeight + PIPE_GAP,
-        PIPE_WIDTH,
-        CANVAS_HEIGHT - pipe.topHeight - PIPE_GAP
-      )
-    })
-
-    // 绘制小鸟 - 极简风格
-    const birdCenterX = BIRD_X + BIRD_SIZE / 2
-    const birdCenterY = birdRef.current.y
-
-    // 鸟身体（椭圆）
-    ctx.fillStyle = '#fbbf24'
-    ctx.beginPath()
-    ctx.ellipse(birdCenterX, birdCenterY, BIRD_SIZE / 2.2, BIRD_SIZE / 2.8, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#d97706'
-    ctx.lineWidth = 2.5
-    ctx.stroke()
-    ctx.closePath()
-
-    // 翅膀（椭圆，稍微倾斜）
-    ctx.fillStyle = '#f59e0b'
-    ctx.beginPath()
-    ctx.ellipse(birdCenterX - 2, birdCenterY + 3, BIRD_SIZE / 4.5, BIRD_SIZE / 3.5, -0.3, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#d97706'
-    ctx.lineWidth = 2
-    ctx.stroke()
-    ctx.closePath()
-
-    // 眼睛（白色底）
-    ctx.fillStyle = '#ffffff'
-    ctx.beginPath()
-    ctx.arc(birdCenterX + 6, birdCenterY - 3, 4, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.closePath()
-
-    // 眼珠（黑色）
-    ctx.fillStyle = '#000000'
-    ctx.beginPath()
-    ctx.arc(birdCenterX + 7, birdCenterY - 3, 2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.closePath()
-
-    // 嘴巴（三角形）
-    ctx.fillStyle = '#f97316'
-    ctx.beginPath()
-    ctx.moveTo(birdCenterX + BIRD_SIZE / 2.5, birdCenterY)
-    ctx.lineTo(birdCenterX + BIRD_SIZE / 1.5, birdCenterY - 2)
-    ctx.lineTo(birdCenterX + BIRD_SIZE / 1.5, birdCenterY + 2)
-    ctx.closePath()
-    ctx.fill()
-    ctx.strokeStyle = '#ea580c'
-    ctx.lineWidth = 1.5
-    ctx.stroke()
-
-    // 绘制分数（在游戏进行时）
-    if (status === 'playing' && currentScore !== undefined) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)'
-      ctx.lineWidth = 4
-      ctx.font = 'bold 48px Arial'
-      ctx.textAlign = 'center'
-      ctx.strokeText(currentScore.toString(), CANVAS_WIDTH / 2, 80)
-      ctx.fillText(currentScore.toString(), CANVAS_WIDTH / 2, 80)
-    }
-  }, [])
-
-  // 碰撞检测
-  const checkCollision = useCallback(() => {
-    const bird = birdRef.current
-
-    // 检测边界
-    if (bird.y - BIRD_SIZE / 2 <= 0 || bird.y + BIRD_SIZE / 2 >= CANVAS_HEIGHT) {
-      return true
-    }
-
-    // 检测管道碰撞
-    for (const pipe of pipesRef.current) {
-      const birdLeft = BIRD_X
-      const birdRight = BIRD_X + BIRD_SIZE
-      const pipeLeft = pipe.x
-      const pipeRight = pipe.x + PIPE_WIDTH
-
-      // 检测水平重叠
-      if (birdRight > pipeLeft && birdLeft < pipeRight) {
-        // 检测垂直碰撞
-        const birdTop = bird.y - BIRD_SIZE / 2
-        const birdBottom = bird.y + BIRD_SIZE / 2
-        const gapTop = pipe.topHeight
-        const gapBottom = pipe.topHeight + PIPE_GAP
-
-        if (birdTop < gapTop || birdBottom > gapBottom) {
-          return true
-        }
+  const syncHud = useCallback((nextEngine: FlappyEngineState) => {
+    const nextTier = getDifficultyTier(nextEngine.score)
+    setHud((prev) => {
+      if (
+        prev.gameState === nextEngine.state &&
+        prev.score === nextEngine.score &&
+        prev.bestScore === nextEngine.bestScore &&
+        prev.isNewRecord === nextEngine.isNewRecord &&
+        prev.tier.level === nextTier.level
+      ) {
+        return prev
       }
-    }
-
-    return false
+      return {
+        gameState: nextEngine.state,
+        score: nextEngine.score,
+        bestScore: nextEngine.bestScore,
+        isNewRecord: nextEngine.isNewRecord,
+        tier: nextTier,
+      }
+    })
   }, [])
 
-  // 游戏主循环
+  const { canvasRef, metrics, getContext } = useHiDpiCanvas({
+    logicalWidth: CANVAS_WIDTH,
+    logicalHeight: CANVAS_HEIGHT,
+    containerRef: stageWrapperRef,
+    maxDisplayWidth: CANVAS_WIDTH,
+    maxDisplayHeight: maxCanvasHeight,
+  })
+
+  const getContextRef = useRef(getContext)
   useEffect(() => {
-    if (gameStatus !== 'playing') {
-      draw(score, gameStatus)
+    getContextRef.current = getContext
+  }, [getContext])
+
+  const syncHudRef = useRef(syncHud)
+  useEffect(() => {
+    syncHudRef.current = syncHud
+  }, [syncHud])
+
+  // Track viewport size changes so the 2:3 stage always fits within one screen (720p/768p/320px/375px)
+  useEffect(() => {
+    const updateMaxHeight = () => {
+      setMaxCanvasHeight(computeMaxCanvasHeight())
+    }
+
+    window.addEventListener('resize', updateMaxHeight)
+    const visualViewport = window.visualViewport
+    visualViewport?.addEventListener('resize', updateMaxHeight)
+
+    return () => {
+      window.removeEventListener('resize', updateMaxHeight)
+      visualViewport?.removeEventListener('resize', updateMaxHeight)
+    }
+  }, [])
+
+  const performFlap = useCallback(() => {
+    const current = engineRef.current
+    if (current.state !== 'ready' && current.state !== 'playing') {
       return
     }
+    const next = flapFlappyEngine(current)
+    engineRef.current = next
+    if (current.state === 'ready') {
+      // Reset frame clock when entering playing so first dt is clean
+      lastFrameTimeRef.current = null
+      syncHudRef.current(next)
+    }
+  }, [])
 
-    let currentScore = score
-    const gameLoop = () => {
-      const bird = birdRef.current
+  const performTogglePause = useCallback(() => {
+    const current = engineRef.current
+    if (current.state !== 'playing' && current.state !== 'paused') {
+      return
+    }
+    const next = togglePauseFlappyEngine(current)
+    engineRef.current = next
+    lastFrameTimeRef.current = null
+    syncHudRef.current(next)
+  }, [])
 
-      // 更新小鸟
-      bird.velocity += GRAVITY
-      bird.y += bird.velocity
+  const performRestart = useCallback(() => {
+    const next = restartFlappyEngine(engineRef.current)
+    engineRef.current = next
+    lastFrameTimeRef.current = null
+    syncHudRef.current(next)
+  }, [])
 
-      // 更新管道
-      frameCountRef.current++
-      if (frameCountRef.current % 150 === 0) {
-        pipesRef.current.push({
-          x: CANVAS_WIDTH,
-          topHeight: Math.random() * (CANVAS_HEIGHT - PIPE_GAP - 150) + 75,
-          passed: false,
-        })
+  // Stable single rAF loop — never recreated on score or bestScore updates
+  useEffect(() => {
+    let rafId = 0
+
+    const tick = (now: number) => {
+      const current = engineRef.current
+
+      if (current.state === 'paused' || current.state === 'over') {
+        lastFrameTimeRef.current = null
+      } else {
+        const prevTime = lastFrameTimeRef.current
+        const dt = prevTime === null ? 0 : clampDeltaSeconds(now - prevTime)
+        lastFrameTimeRef.current = now
+
+        if (dt > 0) {
+          const prevBest = current.bestScore
+          const result = stepFlappyEngine(current, dt)
+          engineRef.current = result.state
+
+          if (result.state.isNewRecord && result.state.score > prevBest) {
+            writeMiniGameHighScore('flappy', result.state.score)
+          }
+
+          if (
+            result.scored ||
+            result.collided !== null ||
+            result.transitionedToOver ||
+            result.state.state !== current.state
+          ) {
+            if (result.collided !== null && result.state.isNewRecord) {
+              writeMiniGameHighScore('flappy', result.state.score)
+            }
+            syncHudRef.current(result.state)
+          }
+        }
       }
 
-      pipesRef.current.forEach((pipe) => {
-        pipe.x -= PIPE_SPEED
+      const ctx = getContextRef.current()
+      if (ctx) {
+        renderFlappyScene(ctx, engineRef.current)
+      }
 
-        // 计分
-        if (!pipe.passed && pipe.x + PIPE_WIDTH < BIRD_X) {
-          pipe.passed = true
-          currentScore++
-          setScore(currentScore)
-        }
-      })
+      rafId = window.requestAnimationFrame(tick)
+    }
 
-      // 移除离开屏幕的管道
-      pipesRef.current = pipesRef.current.filter((pipe) => pipe.x > -PIPE_WIDTH)
+    rafId = window.requestAnimationFrame(tick)
 
-      // 碰撞检测
-      if (checkCollision()) {
-        setGameStatus('over')
-        if (currentScore > bestScore) {
-          setBestScore(currentScore)
-          localStorage.setItem('flappybird-best-score', currentScore.toString())
+    return () => {
+      window.cancelAnimationFrame(rafId)
+    }
+  }, [])
+
+  // Auto-pause on tab hidden or window blur while playing
+  useEffect(() => {
+    const pauseIfPlaying = () => {
+      const current = engineRef.current
+      if (current.state !== 'playing') {
+        return
+      }
+      const next = pauseFlappyEngine(current)
+      engineRef.current = next
+      lastFrameTimeRef.current = null
+      syncHudRef.current(next)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        pauseIfPlaying()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('blur', pauseIfPlaying)
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('blur', pauseIfPlaying)
+    }
+  }, [])
+
+  // Keyboard controls: upfront preventDefault, e.repeat guard, Space/ArrowUp/KeyW flap, P pause, Space/Enter restart on over
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isSpace = e.code === 'Space' || e.key === ' '
+      const isArrowUp = e.code === 'ArrowUp' || e.key === 'ArrowUp'
+      const isArrowDown = e.code === 'ArrowDown' || e.key === 'ArrowDown'
+
+      if (isSpace || isArrowUp || isArrowDown) {
+        e.preventDefault()
+      }
+
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) {
+        return
+      }
+
+      const isKeyW = e.code === 'KeyW' || e.key === 'w' || e.key === 'W'
+      const isKeyP = e.code === 'KeyP' || e.key === 'p' || e.key === 'P'
+      const isEnter = e.code === 'Enter' || e.key === 'Enter'
+      const state = engineRef.current.state
+
+      if (isKeyP) {
+        if (state === 'playing' || state === 'paused') {
+          e.preventDefault()
+          performTogglePause()
         }
         return
       }
 
-      draw(currentScore, 'playing')
-      animationFrameRef.current = requestAnimationFrame(gameLoop)
-    }
-
-    animationFrameRef.current = requestAnimationFrame(gameLoop)
-
-    return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current)
+      if (state === 'over') {
+        if (isSpace || isEnter) {
+          e.preventDefault()
+          performRestart()
+        }
+        return
       }
-    }
-  }, [gameStatus, draw, checkCollision, score, bestScore])
 
-  // 键盘控制
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === ' ' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        jump()
+      if (isSpace || isArrowUp || isKeyW) {
+        if (state === 'ready' || state === 'playing') {
+          performFlap()
+        }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
-
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [jump])
+  }, [performFlap, performRestart, performTogglePause])
 
-  // 鼠标控制
-  const handleClick = () => {
-    jump()
-  }
+  // Unified pointer input: instant press response, no mobile double-trigger, ignores right/middle click and buttons
+  const handleStagePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) {
+        return
+      }
+      if ((e.target as HTMLElement).closest('button')) {
+        return
+      }
+      const state = engineRef.current.state
+      if (state === 'ready' || state === 'playing') {
+        e.preventDefault()
+        performFlap()
+      }
+    },
+    [performFlap]
+  )
 
-  // 触摸控制
-  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
-    e.preventDefault()
-    jump()
-  }
+  const canTogglePause = hud.gameState === 'playing' || hud.gameState === 'paused'
 
-  // 重新开始
-  const restart = () => {
-    initGame()
-    setGameStatus('ready')
-  }
+  const headerActions = (
+    <div className={styles.headerControls}>
+      <div className={styles.bestBadge} aria-label={`历史最高分 ${hud.bestScore}`}>
+        <Trophy size={13} className={styles.trophyIcon} aria-hidden="true" />
+        <span>最高 {hud.bestScore}</span>
+      </div>
+
+      <button
+        type="button"
+        className={styles.iconActionBtn}
+        disabled={!canTogglePause}
+        onClick={(e) => {
+          e.currentTarget.blur()
+          performTogglePause()
+        }}
+        aria-label={hud.gameState === 'paused' ? '继续游戏' : '暂停游戏'}
+        title={hud.gameState === 'paused' ? '继续 (P)' : '暂停 (P)'}
+      >
+        {hud.gameState === 'paused' ? <Play size={14} /> : <Pause size={14} />}
+      </button>
+    </div>
+  )
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.gameContainer}>
-        <div className={styles.header}>
-          <h2>Flappy Bird</h2>
-          <button onClick={onClose} className={styles.closeBtn}>
-            ✕
-          </button>
-        </div>
+    <GameModal
+      title={FLAPPY_META?.name ?? 'Flappy Bird'}
+      categoryLabel={FLAPPY_META?.categoryLabel ?? '街机'}
+      accentColor={FLAPPY_META?.accent ?? '#06b6d4'}
+      accentRgb={FLAPPY_META?.accentRgb ?? '6, 182, 212'}
+      headerActions={headerActions}
+      hints={FLAPPY_HINTS}
+      maxWidth={460}
+      compactBody
+      onClose={onClose}
+    >
+      <div ref={stageWrapperRef} className={styles.stageWrapper}>
+        <div
+          className={styles.gameBoard}
+          data-game-state={hud.gameState}
+          style={{
+            width: `${metrics.displayWidth}px`,
+            height: `${metrics.displayHeight}px`,
+          }}
+          onPointerDown={handleStagePointerDown}
+        >
+          <canvas ref={canvasRef} className={styles.canvas} aria-label="Flappy Bird 游戏画布" />
 
-        <div className={styles.statsBar}>
-          <div className={styles.stat}>得分: {score}</div>
-          <div className={styles.stat}>最高: {bestScore}</div>
-        </div>
+          {hud.gameState === 'ready' && (
+            <div className={styles.readyOverlay} aria-live="polite">
+              <div className={styles.readyCard}>
+                <p className={styles.readyEyebrow}>READY</p>
+                <h3 className={styles.readyTitle}>点击屏幕或按空格起飞</h3>
+                <p className={styles.readyHint}>轻点保持高度 · 穿越管道挑战四阶加速</p>
+              </div>
+            </div>
+          )}
 
-        <div className={styles.gameBoard}>
-          <canvas
-            ref={canvasRef}
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
-            className={styles.canvas}
-            onClick={handleClick}
-            onTouchStart={handleTouchStart}
-          />
-
-          {gameStatus === 'ready' && (
-            <div className={styles.messageOverlay}>
-              <div className={styles.message}>
-                <h3>🐦 准备起飞</h3>
-                <p>触摸/点击屏幕或按空格键开始</p>
-                <div className={styles.hintBox}>
-                  <p className={styles.hint}>💡 持续触摸/点击保持飞行高度</p>
-                  <p className={styles.hint}>💡 通过绿色管道间隙得分</p>
+          {hud.gameState === 'paused' && (
+            <div className={styles.statusOverlay} role="region" aria-label="游戏已暂停">
+              <div className={styles.statusCard}>
+                <p className={styles.statusEyebrow}>PAUSED</p>
+                <h3 className={styles.statusTitle}>游戏已暂停</h3>
+                <p className={styles.statusSubtext}>
+                  当前得分 <strong>{hud.score}</strong> · Lv.{hud.tier.level} {hud.tier.label}
+                </p>
+                <div className={styles.actionRow}>
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    onClick={(e) => {
+                      e.currentTarget.blur()
+                      performTogglePause()
+                    }}
+                  >
+                    <Play size={15} aria-hidden="true" />
+                    <span>继续飞行</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={(e) => {
+                      e.currentTarget.blur()
+                      performRestart()
+                    }}
+                  >
+                    <RotateCcw size={15} aria-hidden="true" />
+                    <span>重新开始</span>
+                  </button>
                 </div>
               </div>
             </div>
           )}
 
-          {gameStatus === 'over' && (
-            <div className={styles.messageOverlay}>
-              <div className={styles.message}>
-                <h3>游戏结束</h3>
-                <div className={styles.scoreBox}>
-                  <p className={styles.finalScore}>
-                    本次得分: <strong>{score}</strong>
-                  </p>
-                  <p className={styles.bestScoreText}>
-                    最高分: <strong>{bestScore}</strong>
-                  </p>
+          {hud.gameState === 'over' && (
+            <div
+              className={styles.statusOverlay}
+              data-new-record={hud.isNewRecord ? 'true' : 'false'}
+              role="region"
+              aria-label="游戏结束"
+            >
+              <div className={styles.statusCard}>
+                <p className={styles.statusEyebrow}>GAME OVER</p>
+                <h3 className={styles.statusTitle}>本局结束</h3>
+
+                {hud.isNewRecord && <div className={styles.newRecordBadge}>新纪录！</div>}
+
+                <div className={styles.scoreGrid}>
+                  <div className={styles.scoreCell}>
+                    <span className={styles.scoreLabel}>本次得分</span>
+                    <strong className={styles.scoreValue}>{hud.score}</strong>
+                  </div>
+                  <div className={styles.scoreCell}>
+                    <span className={styles.scoreLabel}>历史最高</span>
+                    <strong className={styles.bestValue}>{hud.bestScore}</strong>
+                  </div>
                 </div>
-                {score === bestScore && score > 0 && <p className={styles.congrats}>🎉 新纪录！</p>}
-                <button onClick={restart} className={styles.btn}>
-                  再来一次
+
+                <p className={styles.tierSummary}>
+                  到达阶段：Lv.{hud.tier.level} {hud.tier.label}
+                </p>
+
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={(e) => {
+                    e.currentTarget.blur()
+                    performRestart()
+                  }}
+                >
+                  <RotateCcw size={15} aria-hidden="true" />
+                  <span>再来一次</span>
                 </button>
+                <p className={styles.restartShortcut}>按 Space 或 Enter 快速重开</p>
               </div>
             </div>
           )}
-        </div>
-
-        <div className={styles.instructions}>
-          <p>🎮 触摸/点击屏幕或按空格键控制小鸟飞行</p>
-          <p>🏆 通过管道间隙获得分数，挑战更高纪录</p>
         </div>
       </div>
-    </div>
+    </GameModal>
   )
 }
