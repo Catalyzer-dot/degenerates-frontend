@@ -1446,6 +1446,102 @@ const GodotTowerScene: React.FC<SceneProps> = ({ uid }) => (
   </>
 )
 
+/** 12. 矩阵尖塔 — Obsidian Neon Card Spire */
+const CyberSpireScene: React.FC<SceneProps> = ({ uid }) => (
+  <>
+    <defs>
+      <radialGradient id={`${uid}-bg`} cx="50%" cy="38%" r="70%">
+        <stop offset="0%" stopColor="#581c87" stopOpacity="0.65" />
+        <stop offset="52%" stopColor="#120f24" stopOpacity="0.95" />
+        <stop offset="100%" stopColor="#07080e" />
+      </radialGradient>
+      <linearGradient id={`${uid}-spire`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#e9d5ff" />
+        <stop offset="32%" stopColor="#a855f7" />
+        <stop offset="100%" stopColor="#1e1b4b" />
+      </linearGradient>
+      <linearGradient id={`${uid}-beam`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#c084fc" stopOpacity="0.65" />
+        <stop offset="100%" stopColor="#a855f7" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+
+    <rect width="320" height="180" fill={`url(#${uid}-bg)`} />
+
+    {/* Subtle cyberpunk perspective grid */}
+    <g stroke="rgba(168, 85, 247, 0.13)" strokeWidth="1">
+      {[40, 80, 120, 160, 200, 240, 280].map((x) => (
+        <line key={x} x1={x} y1="0" x2={x} y2="180" />
+      ))}
+      {[36, 72, 108, 144].map((y) => (
+        <line key={y} x1="0" y1={y} x2="320" y2={y} />
+      ))}
+    </g>
+
+    {/* Spire summit energy beam */}
+    <polygon points="154,0 166,0 176,82 144,82" fill={`url(#${uid}-beam)`} />
+
+    {/* Obsidian Cyber Spire obelisk */}
+    <polygon
+      points="160,18 188,68 178,162 142,162 132,68"
+      fill="#0d101d"
+      stroke={`url(#${uid}-spire)`}
+      strokeWidth="2"
+    />
+    <polygon points="160,26 176,66 160,148 144,66" fill="rgba(168, 85, 247, 0.2)" />
+    {/* Spire DAG nodes */}
+    <g stroke="rgba(216, 180, 254, 0.55)" strokeWidth="1.2" fill="none">
+      <path d="M160 44 L152 68 L160 92 L168 68 Z" />
+      <line x1="160" y1="92" x2="160" y2="122" />
+    </g>
+    <circle cx="160" cy="44" r="3.2" fill="#f5d0fe" />
+    <circle cx="152" cy="68" r="2.4" fill="#38bdf8" />
+    <circle cx="168" cy="68" r="2.4" fill="#f43f5e" />
+    <circle cx="160" cy="92" r="2.8" fill="#c084fc" />
+
+    {/* Left Crimson Attack Card */}
+    <g transform="translate(46 72) rotate(-14)">
+      <rect width="54" height="76" rx="8" fill="#151323" stroke="#f43f5e" strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="6" fill="#f43f5e" />
+      <path
+        d="M18 48 L36 28 M36 28 H25 M36 28 V39"
+        stroke="#fda4af"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <rect x="9" y="59" width="36" height="4" rx="2" fill="rgba(244,63,94,0.4)" />
+    </g>
+
+    {/* Right Cyan Skill Card */}
+    <g transform="translate(220 58) rotate(14)">
+      <rect width="54" height="76" rx="8" fill="#121728" stroke="#38bdf8" strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="6" fill="#38bdf8" />
+      <path
+        d="M27 24 L40 30 V41 C40 49 34 54 27 57 C20 54 14 49 14 41 V30 L27 24 Z"
+        fill="rgba(56,189,248,0.22)"
+        stroke="#7dd3fc"
+        strokeWidth="1.8"
+      />
+      <rect x="9" y="62" width="36" height="4" rx="2" fill="rgba(56,189,248,0.4)" />
+    </g>
+
+    {/* Center Foreground Violet Power Card */}
+    <g transform="translate(131 94)">
+      <rect width="58" height="80" rx="9" fill="#18122b" stroke="#c084fc" strokeWidth="2" />
+      <circle cx="13" cy="13" r="6.5" fill="#a855f7" />
+      <polygon
+        points="29,22 42,30 42,46 29,54 16,46 16,30"
+        fill="rgba(168,85,247,0.24)"
+        stroke="#e9d5ff"
+        strokeWidth="1.7"
+      />
+      <polygon points="29,30 35,38 29,46 23,38" fill="#d8b4fe" />
+      <rect x="10" y="63" width="38" height="4.5" rx="2" fill="rgba(192,132,252,0.55)" />
+    </g>
+  </>
+)
+
 /** Subtle frame decoration linked to IconStyle (cyberpunk / pixel / anime) */
 const StyleFrameOverlay: React.FC<{ iconStyle: IconStyle; accent: string }> = ({
   iconStyle,
@@ -1519,6 +1615,7 @@ const SCENE_MAP: Record<GameCoverId, React.FC<SceneProps>> = {
   jump: JumpScene,
   fruit: FruitScene,
   sokoban: SokobanScene,
+  spire: CyberSpireScene,
 }
 
 export const GameCover: React.FC<GameCoverProps> = ({ gameId, accent = '#8b5cf6', className }) => {

@@ -9,6 +9,7 @@ export type MiniGameId =
   | 'jump'
   | 'fruit'
   | 'sokoban'
+  | 'spire'
 
 export type MiniGameCategory = 'arcade' | 'puzzle' | 'reflex' | 'strategy'
 
@@ -174,6 +175,18 @@ export const MINI_GAMES: readonly MiniGameMeta[] = [
     accentRgb: '20, 184, 166',
     gradient: 'linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)',
     scoreKeys: ['minigame_highscore_sokoban', 'sokoban_highscore', 'sokoban-best-score'],
+  },
+  {
+    id: 'spire',
+    name: '矩阵尖塔',
+    description: '高构筑深度肉鸽爬塔卡牌：三大协议、40+ 跨流派协同卡牌、22 件遗物与 12 层分支尖塔',
+    category: 'strategy',
+    categoryLabel: '策略',
+    accent: '#a855f7',
+    accentSecondary: '#c084fc',
+    accentRgb: '168, 85, 247',
+    gradient: 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)',
+    scoreKeys: ['minigame_highscore_spire', 'cyberspire_highscore', 'spire-best-score'],
   },
 ]
 
