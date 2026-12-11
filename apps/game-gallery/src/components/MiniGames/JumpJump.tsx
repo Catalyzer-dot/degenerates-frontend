@@ -7,13 +7,8 @@ import {
   readMiniGameHighScore,
   writeMiniGameHighScore,
 } from './shared/miniGameMeta'
-import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
-  JumpJumpEngine,
-  type JumpJumpRenderState,
-  type JumpPlatform,
-} from './jumpJumpEngine'
+import { CANVAS_HEIGHT, CANVAS_WIDTH, JumpJumpEngine } from './jumpJumpEngine'
+import { JumpJumpVisualFX, renderJumpJumpScene } from './jumpJumpRenderer'
 import styles from './JumpJump.module.scss'
 
 type GameStatus = 'ready' | 'playing' | 'over'
@@ -30,284 +25,18 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
 }
 
+function readPrefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 function computeMaxCanvasHeight(): number {
   if (typeof window === 'undefined') return CANVAS_HEIGHT
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-  const isCompactViewport = window.innerWidth <= 640
-  const reservedChromeHeight = isCompactViewport ? 196 : 228
-  return Math.max(240, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - reservedChromeHeight)))
+  const viewportWidth = window.visualViewport?.width ?? window.innerWidth
+  const reservedChromeHeight = viewportWidth <= 420 ? 208 : viewportWidth <= 640 ? 198 : 228
+  return Math.max(220, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - reservedChromeHeight)))
 }
-
-// ---------------------------------------------------------------------------
-// Modular Canvas 2D Render Layer
-// Each helper consumes read-only `JumpJumpRenderState` hooks (`chargeRatio`,
-// `squashX/Y`, `bullseyeHit`, `tippingDirection`, etc.) so visual/theme upgrades
-// can swap individual layers without touching physics or input logic.
-// ---------------------------------------------------------------------------
-
-function drawRoundRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-): void {
-  const safeRadius = Math.min(radius, width / 2, height / 2)
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, width, height, safeRadius)
-    return
-  }
-  ctx.moveTo(x + safeRadius, y)
-  ctx.lineTo(x + width - safeRadius, y)
-  ctx.arcTo(x + width, y, x + width, y + safeRadius, safeRadius)
-  ctx.lineTo(x + width, y + height - safeRadius)
-  ctx.arcTo(x + width, y + height, x + width - safeRadius, y + height, safeRadius)
-  ctx.lineTo(x + safeRadius, y + height)
-  ctx.arcTo(x, y + height, x, y + height - safeRadius, safeRadius)
-  ctx.lineTo(x, y + safeRadius)
-  ctx.arcTo(x, y, x + safeRadius, y, safeRadius)
-}
-
-function drawSceneBackground(ctx: CanvasRenderingContext2D): void {
-  const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT)
-  bg.addColorStop(0, '#0b0d14')
-  bg.addColorStop(1, '#121622')
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-}
-
-function drawSinglePlatform(
-  ctx: CanvasRenderingContext2D,
-  platform: JumpPlatform,
-  screenX: number,
-  screenY: number,
-  relation: 'past' | 'current' | 'next' | 'future'
-): void {
-  const radius = 6
-
-  if (relation === 'current') {
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)'
-  } else if (relation === 'next') {
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.36)'
-  } else if (relation === 'future') {
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.2)'
-  } else {
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'
-  }
-
-  ctx.beginPath()
-  drawRoundRectPath(ctx, screenX, screenY, platform.width, platform.height, radius)
-  ctx.fill()
-
-  // Subtle top lip highlight for crisp visual landing reference
-  ctx.fillStyle =
-    relation === 'current'
-      ? 'rgba(255, 255, 255, 0.95)'
-      : relation === 'next'
-        ? 'rgba(255, 255, 255, 0.35)'
-        : 'rgba(255, 255, 255, 0.12)'
-  ctx.fillRect(screenX + 4, screenY, Math.max(0, platform.width - 8), 2)
-
-  // Bullseye zone on upcoming target platforms (prominent on next, subtle preview on future)
-  if (relation === 'next' || relation === 'future') {
-    const centerScreenX = screenX + platform.width / 2
-    const bullseyeWidth = platform.bullseyeRadius * 2
-
-    ctx.save()
-    if (relation === 'next') {
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.88)'
-      ctx.shadowColor = 'rgba(34, 197, 94, 0.55)'
-      ctx.shadowBlur = 10
-    } else {
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.28)'
-    }
-    ctx.beginPath()
-    drawRoundRectPath(
-      ctx,
-      centerScreenX - platform.bullseyeRadius,
-      screenY,
-      bullseyeWidth,
-      platform.height,
-      Math.min(radius, platform.bullseyeRadius)
-    )
-    ctx.fill()
-
-    if (relation === 'next') {
-      ctx.shadowBlur = 0
-      ctx.fillStyle = '#ecfdf5'
-      ctx.beginPath()
-      ctx.arc(centerScreenX, screenY + platform.height / 2, 2.5, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.restore()
-  }
-}
-
-function drawPlatforms(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
-  const { platforms, currentPlatformIndex, camera } = state
-
-  for (let i = 0; i < platforms.length; i += 1) {
-    const platform = platforms[i]
-    const screenX = platform.x - camera.x
-    const screenY = platform.y - camera.y
-
-    if (
-      screenX + platform.width < -60 ||
-      screenX > CANVAS_WIDTH + 60 ||
-      screenY + platform.height < -60 ||
-      screenY > CANVAS_HEIGHT + 60
-    ) {
-      continue
-    }
-
-    const relation =
-      i === currentPlatformIndex
-        ? 'current'
-        : i === currentPlatformIndex + 1
-          ? 'next'
-          : i > currentPlatformIndex + 1
-            ? 'future'
-            : 'past'
-
-    drawSinglePlatform(ctx, platform, screenX, screenY, relation)
-  }
-}
-
-function drawLandingFeedbacks(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
-  const { feedbacks, camera } = state
-  if (feedbacks.length === 0) return
-
-  ctx.save()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-
-  for (const item of feedbacks) {
-    const progress = Math.min(1, item.ageMs / item.durationMs)
-    const alpha = Math.max(0, 1 - progress)
-    const screenX = item.x - camera.x
-    const screenY = item.y - camera.y
-
-    // Expanding bullseye ripple ring when hitting center target
-    if (item.bullseyeHit) {
-      const rippleRadius = 10 + progress * 34
-      ctx.strokeStyle = `rgba(74, 222, 128, ${(alpha * 0.85).toFixed(3)})`
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.ellipse(screenX, screenY + 24, rippleRadius, rippleRadius * 0.36, 0, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-
-    const floatY = screenY - 12 - progress * 28
-    ctx.font = item.bullseyeHit
-      ? '700 15px system-ui, sans-serif'
-      : '600 13px system-ui, sans-serif'
-    ctx.fillStyle = item.bullseyeHit
-      ? `rgba(134, 239, 172, ${alpha.toFixed(3)})`
-      : `rgba(226, 232, 240, ${(alpha * 0.9).toFixed(3)})`
-
-    const label = item.bullseyeHit
-      ? `+${item.pointsAwarded}  ×${item.combo}`
-      : `+${item.pointsAwarded}`
-    ctx.fillText(label, screenX, floatY)
-  }
-
-  ctx.restore()
-}
-
-function drawPlayer(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
-  const { player, camera } = state
-  const screenX = player.x - camera.x
-  const screenY = player.y - camera.y
-  const r = player.radius
-
-  ctx.save()
-
-  if (player.phase === 'tipping') {
-    // Rotate around center while tumbling off the edge
-    ctx.translate(screenX, screenY)
-    ctx.rotate(player.angle)
-  } else {
-    // Anchor squash/stretch to bottom contact point so charging presses cleanly into the platform
-    ctx.translate(screenX, screenY + r)
-    ctx.scale(player.squashX, player.squashY)
-    ctx.translate(0, -r)
-  }
-
-  // Subtle glow cue proportional to chargeRatio
-  if (player.chargeRatio > 0) {
-    ctx.shadowColor = `rgba(168, 85, 247, ${(0.25 + player.chargeRatio * 0.55).toFixed(3)})`
-    ctx.shadowBlur = 8 + player.chargeRatio * 12
-  }
-
-  ctx.fillStyle = player.phase === 'tipping' ? '#fda4af' : '#f8fafc'
-  ctx.beginPath()
-  ctx.arc(0, 0, r, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.shadowBlur = 0
-
-  // Subtle inner rim & orientation dot (makes tipping tumble clearly visible)
-  ctx.strokeStyle =
-    player.chargeRatio > 0
-      ? `rgba(192, 132, 252, ${(0.45 + player.chargeRatio * 0.5).toFixed(3)})`
-      : 'rgba(15, 23, 42, 0.25)'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.arc(0, 0, r - 1, 0, Math.PI * 2)
-  ctx.stroke()
-
-  ctx.fillStyle = player.phase === 'tipping' ? '#881337' : '#6366f1'
-  ctx.beginPath()
-  ctx.arc(r * 0.28, -r * 0.22, 3.2, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.restore()
-}
-
-function drawChargeIndicator(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
-  const { player, camera } = state
-  if (player.phase !== 'charging') return
-
-  const screenX = player.x - camera.x
-  const screenY = player.y - camera.y
-  const barWidth = 56
-  const barHeight = 5
-  const barX = screenX - barWidth / 2
-  const barY = screenY - player.radius * 2 - 10
-
-  ctx.save()
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)'
-  ctx.beginPath()
-  drawRoundRectPath(ctx, barX, barY, barWidth, barHeight, 3)
-  ctx.fill()
-
-  const fillWidth = barWidth * player.chargeRatio
-  if (fillWidth > 0.5) {
-    const grad = ctx.createLinearGradient(barX, barY, barX + barWidth, barY)
-    grad.addColorStop(0, '#818cf8')
-    grad.addColorStop(0.6, '#a855f7')
-    grad.addColorStop(1, '#f472b6')
-    ctx.fillStyle = grad
-    ctx.beginPath()
-    drawRoundRectPath(ctx, barX, barY, fillWidth, barHeight, 3)
-    ctx.fill()
-  }
-  ctx.restore()
-}
-
-function renderJumpJumpScene(ctx: CanvasRenderingContext2D, state: JumpJumpRenderState): void {
-  ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-  drawSceneBackground(ctx)
-  drawPlatforms(ctx, state)
-  drawLandingFeedbacks(ctx, state)
-  drawPlayer(ctx, state)
-  drawChargeIndicator(ctx, state)
-}
-
-// ---------------------------------------------------------------------------
-// JumpJump Component
-// ---------------------------------------------------------------------------
 
 export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const gameMeta = getMiniGameMeta('jump')
@@ -315,12 +44,15 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [gameStatus, setGameStatus] = useState<GameStatus>('ready')
   const [score, setScore] = useState(0)
   const [combo, setCombo] = useState(0)
+  const [runMaxCombo, setRunMaxCombo] = useState(0)
   const [bestScore, setBestScore] = useState<number>(() => readMiniGameHighScore('jump') ?? 0)
   const [isNewRecord, setIsNewRecord] = useState(false)
   const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(computeMaxCanvasHeight)
 
   const boardContainerRef = useRef<HTMLDivElement | null>(null)
   const engineRef = useRef<JumpJumpEngine | null>(null)
+  const fxRef = useRef<JumpJumpVisualFX>(new JumpJumpVisualFX())
+  const reducedMotionRef = useRef<boolean>(readPrefersReducedMotion())
   const rafIdRef = useRef<number | null>(null)
   const lastFrameTimeRef = useRef<number | null>(null)
 
@@ -353,7 +85,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     if (!engine) return
     const ctx = getContext()
     if (!ctx) return
-    renderJumpJumpScene(ctx, engine.getRenderState())
+    renderJumpJumpScene(ctx, engine.getRenderState(), fxRef.current, reducedMotionRef.current)
   }, [getContext])
 
   useEffect(() => {
@@ -361,16 +93,33 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     drawCurrentFrameRef.current = drawCurrentFrame
   }, [drawCurrentFrame, getContext])
 
+  // Track prefers-reduced-motion live for Canvas particles & motion FX
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    reducedMotionRef.current = mediaQuery.matches
+    const handleMotionChange = (event: MediaQueryListEvent) => {
+      reducedMotionRef.current = event.matches
+      drawCurrentFrameRef.current()
+    }
+    mediaQuery.addEventListener('change', handleMotionChange)
+    return () => {
+      mediaQuery.removeEventListener('change', handleMotionChange)
+    }
+  }, [])
+
   // Track viewport height so the 2:3 canvas stays fully visible without scrolling on 720p & mobile
   useEffect(() => {
     const updateHeight = () => {
       setMaxDisplayHeight(computeMaxCanvasHeight())
     }
     window.addEventListener('resize', updateHeight)
+    window.addEventListener('orientationchange', updateHeight)
     const vv = window.visualViewport
     vv?.addEventListener('resize', updateHeight)
     return () => {
       window.removeEventListener('resize', updateHeight)
+      window.removeEventListener('orientationchange', updateHeight)
       vv?.removeEventListener('resize', updateHeight)
     }
   }, [])
@@ -403,6 +152,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   const initEngineAndDraw = useCallback(() => {
     resetInputRefs()
+    fxRef.current.reset()
     if (!engineRef.current) {
       engineRef.current = new JumpJumpEngine()
     } else {
@@ -421,6 +171,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
     setScore(0)
     setCombo(0)
+    setRunMaxCombo(0)
     setIsNewRecord(false)
     statusRef.current = 'playing'
     setGameStatus('playing')
@@ -430,6 +181,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   useEffect(() => {
     const engine = new JumpJumpEngine()
     engineRef.current = engine
+    fxRef.current.reset()
     drawCurrentFrameRef.current()
 
     return () => {
@@ -467,6 +219,9 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
       const stepResult = engine.step(rawDt)
       const renderState = engine.getRenderState()
+      const reducedMotion = reducedMotionRef.current
+
+      fxRef.current.update(rawDt, renderState, reducedMotion)
 
       if (stepResult.scoreChanged) {
         setScore(renderState.score)
@@ -483,7 +238,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
       const ctx = getContextRef.current()
       if (ctx) {
-        renderJumpJumpScene(ctx, renderState)
+        renderJumpJumpScene(ctx, renderState, fxRef.current, reducedMotion)
       }
 
       if (stepResult.gameOverTriggered) {
@@ -495,6 +250,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           setBestScore(saved)
         }
         resetInputRefs()
+        setRunMaxCombo(renderState.maxCombo)
         setIsNewRecord(achievedNewRecord)
         statusRef.current = 'over'
         setGameStatus('over')
@@ -655,20 +411,27 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     >
       <div className={styles.wrapper}>
         <div className={styles.statsBar} aria-live="polite">
-          <div className={styles.stat}>
-            <span className={styles.statLabel}>得分</span>
+          <div className={classNames(styles.stat, styles.statScore)}>
+            <span className={styles.statLabel}>当前得分</span>
             <span className={styles.statValue}>{score}</span>
           </div>
+
           <div
             className={classNames(styles.stat, styles.statCombo, {
               [styles.statComboActive]: combo > 0,
+              [styles.statComboFever]: combo >= 3,
             })}
           >
-            <span className={styles.statLabel}>连击</span>
+            <span className={styles.statLabel}>COMBO</span>
             <span className={styles.statValue}>{combo > 0 ? `×${combo}` : '—'}</span>
           </div>
-          <div className={styles.stat}>
-            <span className={styles.statLabel}>最高分</span>
+
+          <div
+            className={classNames(styles.stat, styles.statBest, {
+              [styles.statBestHighlight]: bestScore > 0,
+            })}
+          >
+            <span className={styles.statLabel}>历史最佳</span>
             <span className={styles.statValue}>{bestScore}</span>
           </div>
         </div>
@@ -689,9 +452,10 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             {gameStatus === 'ready' && (
               <div className={styles.messageOverlay}>
                 <div className={styles.message}>
+                  <span className={styles.themeBadge}>星夜紫罗兰</span>
                   <h3>准备起跳</h3>
                   <p>长按屏幕或空格键蓄力，松开起跳</p>
-                  <p className={styles.hint}>命中绿色靶心触发连击加分，支持跨台大跳</p>
+                  <p className={styles.hint}>命中金色靶心触发连击加分，支持跨台大跳</p>
                   <button type="button" onClick={startGame} className={styles.btn}>
                     开始游戏
                   </button>
@@ -702,16 +466,28 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             {gameStatus === 'over' && (
               <div className={styles.messageOverlay}>
                 <div className={styles.message}>
+                  {isNewRecord ? (
+                    <span className={styles.congrats}>新纪录达成</span>
+                  ) : (
+                    <span className={styles.themeBadge}>跃迁结束</span>
+                  )}
                   <h3>游戏结束</h3>
                   <div className={styles.scoreBox}>
-                    <p className={styles.finalScore}>
-                      本次得分 <strong>{score}</strong>
-                    </p>
-                    <p className={styles.bestScoreText}>
-                      历史最高 <strong>{bestScore}</strong>
-                    </p>
+                    <div className={styles.scoreRow}>
+                      <span className={styles.scoreMeta}>本次得分</span>
+                      <strong className={styles.finalScoreValue}>{score}</strong>
+                    </div>
+                    <div className={styles.scoreRow}>
+                      <span className={styles.scoreMeta}>历史最佳</span>
+                      <strong className={styles.bestScoreValue}>{bestScore}</strong>
+                    </div>
+                    {runMaxCombo > 0 && (
+                      <div className={styles.scoreRow}>
+                        <span className={styles.scoreMeta}>最高连击</span>
+                        <strong className={styles.comboScoreValue}>×{runMaxCombo}</strong>
+                      </div>
+                    )}
                   </div>
-                  {isNewRecord && <p className={styles.congrats}>新纪录</p>}
                   <button type="button" onClick={startGame} className={styles.btn}>
                     再来一次
                   </button>

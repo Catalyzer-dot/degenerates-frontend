@@ -1,75 +1,138 @@
+// Starry Night Violet — JumpJump HUD & Translucent Frosted-Glass Overlays
+
 .wrapper {
   width: 100%;
   max-width: 400px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
+  min-width: 0;
 }
 
+// Balanced 3-column persistent neon HUD (Zero CLS when combo is 0)
 .statsBar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: 0.5rem;
   width: 100%;
+  flex-shrink: 0;
 }
 
 .stat {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.12rem;
-  padding: 0.42rem 0.4rem;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  min-height: 48px;
+  padding: 0.4rem 0.45rem;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(24, 18, 46, 0.78) 0%, rgba(12, 10, 26, 0.86) 100%);
+  border: 1px solid rgba(196, 181, 253, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 14px rgba(4, 2, 14, 0.35);
   min-width: 0;
+  overflow: hidden;
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease;
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .statLabel {
-  font-size: 0.7rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.54);
-  letter-spacing: 0.02em;
-  line-height: 1.2;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgba(203, 213, 225, 0.64);
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 .statValue {
-  font-size: 0.98rem;
+  font-size: 1.02rem;
   font-weight: 700;
   color: #f8fafc;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.statCombo {
+.statScore {
   .statValue {
-    color: rgba(255, 255, 255, 0.45);
+    color: #f5f3ff;
+  }
+}
+
+.statCombo {
+  border-color: rgba(168, 85, 247, 0.18);
+
+  .statLabel {
+    font-family: var(--font-mono, monospace);
+    letter-spacing: 0.08em;
+    color: rgba(216, 180, 254, 0.62);
+  }
+
+  .statValue {
+    color: rgba(226, 232, 240, 0.38);
   }
 }
 
 .statComboActive {
-  background: rgba(168, 85, 247, 0.16);
-  border-color: rgba(168, 85, 247, 0.45);
+  background: linear-gradient(180deg, rgba(126, 34, 206, 0.32) 0%, rgba(59, 7, 100, 0.56) 100%);
+  border-color: rgba(192, 132, 252, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(245, 208, 254, 0.28),
+    0 0 18px rgba(168, 85, 247, 0.32);
 
   .statLabel {
-    color: rgba(233, 213, 255, 0.85);
+    color: #e9d5ff;
   }
 
   .statValue {
-    color: #d8b4fe;
+    color: #f5d0fe;
+    text-shadow: 0 0 10px rgba(192, 132, 252, 0.55);
+  }
+}
+
+.statComboFever {
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.34) 0%, rgba(120, 53, 15, 0.42) 100%);
+  border-color: rgba(251, 191, 36, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.32),
+    0 0 20px rgba(251, 191, 36, 0.28);
+
+  .statLabel {
+    color: #fef08a;
+  }
+
+  .statValue {
+    color: #fde68a;
+    text-shadow: 0 0 12px rgba(251, 191, 36, 0.55);
+  }
+}
+
+.statBest {
+  .statValue {
+    color: rgba(226, 232, 240, 0.78);
+  }
+}
+
+.statBestHighlight {
+  border-color: rgba(251, 191, 36, 0.24);
+
+  .statValue {
+    color: #fde68a;
   }
 }
 
 .gameBoard {
   width: 100%;
+  min-width: 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -80,16 +143,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  max-width: 100%;
+  border-radius: 14px;
   overflow: hidden;
+  border: 1px solid rgba(192, 132, 252, 0.24);
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.52),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
+    0 16px 38px rgba(4, 2, 16, 0.66),
+    0 0 0 1px rgba(168, 85, 247, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .canvas {
   display: block;
-  background: #0b0d14;
+  background: #07060f;
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -97,111 +163,191 @@
   -webkit-touch-callout: none;
 }
 
+// Translucent obsidian veil — reveals the 2.5D starry violet pillars & pawn beneath
 .messageOverlay {
   position: absolute;
   inset: 0;
-  background: rgba(8, 10, 16, 0.82);
+  background: radial-gradient(
+    ellipse 85% 75% at 50% 48%,
+    rgba(17, 13, 36, 0.34) 0%,
+    rgba(7, 6, 15, 0.62) 100%
+  );
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem;
+  padding: 0.9rem;
+  animation: overlayFadeIn 0.2s ease-out;
 }
 
+// Obsidian translucent frosted-glass dialog card
 .message {
+  position: relative;
   width: 100%;
-  max-width: 290px;
+  max-width: 286px;
+  max-height: 100%;
+  overflow-y: auto;
   text-align: center;
   color: #f8fafc;
-  padding: 1.35rem 1.2rem;
-  border-radius: 12px;
-  background: rgba(17, 20, 31, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  padding: clamp(0.95rem, 3.2vw, 1.35rem) clamp(0.9rem, 3vw, 1.25rem);
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(24, 17, 48, 0.78) 0%, rgba(10, 9, 24, 0.84) 100%);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  border: 1px solid rgba(196, 181, 253, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 44px rgba(3, 2, 12, 0.62),
+    0 0 28px rgba(168, 85, 247, 0.16);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 18%;
+    right: 18%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(216, 180, 254, 0.85), transparent);
+    pointer-events: none;
+  }
 
   h3 {
-    margin: 0 0 0.65rem 0;
-    font-size: 1.25rem;
+    margin: 0.45rem 0 0.55rem;
+    font-size: 1.22rem;
     font-weight: 700;
+    letter-spacing: -0.01em;
     color: #ffffff;
   }
 
   p {
-    margin: 0.4rem 0;
-    font-size: 0.88rem;
-    color: rgba(255, 255, 255, 0.82);
+    margin: 0.35rem 0;
+    font-size: 0.86rem;
+    color: rgba(241, 245, 249, 0.86);
     line-height: 1.45;
   }
 }
 
+.themeBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.16rem 0.62rem;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.2);
+  border: 1px solid rgba(192, 132, 252, 0.42);
+  color: #e9d5ff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
 .hint {
-  font-size: 0.78rem !important;
-  color: rgba(255, 255, 255, 0.56) !important;
-  margin-top: 0.5rem !important;
+  font-size: 0.76rem !important;
+  color: rgba(254, 240, 138, 0.82) !important;
+  margin-top: 0.45rem !important;
 }
 
 .scoreBox {
-  background: rgba(255, 255, 255, 0.04);
-  padding: 0.8rem 0.9rem;
-  border-radius: 10px;
-  margin: 0.85rem 0;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  background: rgba(7, 6, 18, 0.52);
+  padding: 0.72rem 0.88rem;
+  border-radius: 11px;
+  margin: 0.75rem 0 0.2rem;
+  border: 1px solid rgba(196, 181, 253, 0.16);
 }
 
-.finalScore {
-  font-size: 0.96rem;
-  margin: 0.25rem 0;
-
-  strong {
-    margin-left: 0.35rem;
-    color: #fbbf24;
-    font-size: 1.25rem;
-    font-variant-numeric: tabular-nums;
-  }
+.scoreRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.bestScoreText {
-  font-size: 0.86rem;
-  color: rgba(255, 255, 255, 0.72);
-  margin: 0.3rem 0 0;
+.scoreMeta {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: rgba(203, 213, 225, 0.72);
+}
 
-  strong {
-    margin-left: 0.35rem;
-    color: #4ade80;
-    font-variant-numeric: tabular-nums;
-  }
+.finalScoreValue {
+  color: #fde68a;
+  font-size: 1.24rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.bestScoreValue {
+  color: #c4b5fd;
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.comboScoreValue {
+  color: #f5d0fe;
+  font-size: 0.94rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .congrats {
-  display: inline-block;
-  padding: 0.18rem 0.65rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.18rem 0.7rem;
   border-radius: 999px;
-  background: rgba(251, 191, 36, 0.16);
-  border: 1px solid rgba(251, 191, 36, 0.42);
-  color: #fde68a !important;
-  font-size: 0.78rem !important;
-  font-weight: 600;
-  margin: 0.2rem 0 0.15rem !important;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.24) 0%, rgba(168, 85, 247, 0.22) 100%);
+  border: 1px solid rgba(254, 240, 138, 0.55);
+  color: #fef08a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.35) 50%,
+      transparent 80%
+    );
+    animation: goldShimmer 2.6s ease-in-out infinite;
+    pointer-events: none;
+  }
 }
 
 .btn {
-  margin-top: 0.95rem;
+  margin-top: 0.85rem;
   width: 100%;
   padding: 0.62rem 1.15rem;
-  background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
+  background: linear-gradient(135deg, #a855f7 0%, #7c3aed 52%, #6366f1 100%);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 9px;
-  font-weight: 600;
+  border: 1px solid rgba(233, 213, 255, 0.36);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 8px 20px rgba(124, 58, 237, 0.38);
+  font-weight: 700;
   font-size: 0.9rem;
+  letter-spacing: 0.02em;
   cursor: pointer;
   transition:
     transform 0.14s ease,
-    filter 0.16s ease;
+    filter 0.16s ease,
+    box-shadow 0.16s ease;
 
   &:hover {
-    filter: brightness(1.08);
+    filter: brightness(1.09);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 10px 24px rgba(168, 85, 247, 0.48);
   }
 
   &:active {
@@ -209,25 +355,82 @@
   }
 
   &:focus-visible {
-    outline: 2px solid #c084fc;
+    outline: 2px solid #e9d5ff;
     outline-offset: 2px;
+  }
+}
+
+@keyframes overlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes goldShimmer {
+  0% {
+    transform: translateX(-130%);
+  }
+  55%,
+  100% {
+    transform: translateX(130%);
   }
 }
 
 @media (max-width: 640px) {
   .wrapper {
-    gap: 0.55rem;
+    gap: 0.5rem;
+  }
+
+  .statsBar {
+    gap: 0.38rem;
   }
 
   .stat {
-    padding: 0.34rem 0.3rem;
+    min-height: 43px;
+    padding: 0.32rem 0.28rem;
+    border-radius: 9px;
+  }
+
+  .statLabel {
+    font-size: 0.64rem;
   }
 
   .statValue {
-    font-size: 0.92rem;
+    font-size: 0.94rem;
+  }
+
+  .messageOverlay {
+    padding: 0.65rem;
   }
 
   .message {
-    padding: 1.1rem 1rem;
+    max-width: 260px;
+
+    h3 {
+      font-size: 1.1rem;
+    }
+
+    p {
+      font-size: 0.82rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .messageOverlay,
+  .congrats::after {
+    animation: none !important;
+  }
+
+  .stat,
+  .btn {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
   }
 }
