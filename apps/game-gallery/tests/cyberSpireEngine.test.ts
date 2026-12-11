@@ -8,6 +8,7 @@ import {
   COLLECTIBLE_CARD_IDS,
   CYBER_SPIRE_SAVE_KEY,
   KEYWORD_GLOSSARY,
+  MAX_HAND_SIZE,
   SKIP_CARD_GOLD_BONUS,
   buyShopCard,
   calculateAttackDamage,
@@ -22,7 +23,9 @@ import {
   createNewRun,
   endPlayerTurn,
   enterMapNode,
+  estimateCardDamagePreview,
   finishRewardsAndReturnToMap,
+  formatCardLiveDescription,
   generateSpireMap,
   getCardDef,
   getEffectiveCardCost,
@@ -266,25 +269,26 @@ test('4. Multi-hit Strength scaling, Weak/Vulnerable math, and Ironclad Boss Rea
   }
   run = startCombatEncounter(run, ['ironclad_core'], 'boss')
   const boss = run.combat!.enemies[0]
-  assert.equal(boss.reactiveArmor, 2)
+  assert.equal(boss.maxHp, 96)
+  assert.equal(boss.reactiveArmor, 1)
 
   // Play Neural Surge+ (+3 Str)
   const surge = run.combat!.hand.find((c) => c.defId === 'neural_surge')!
   run = playCard(run, surge.uid)
   assert.equal(run.combat!.player.strength, 3)
 
-  // Play Armor Breaker+ -> 13 dmg, boss gains 2 reactive armor block & 3 vuln
+  // Play Armor Breaker+ -> 13 dmg, boss gains 1 reactive armor block & 3 vuln
   const breaker = run.combat!.hand.find((c) => c.defId === 'armor_breaker')!
   run = playCard(run, breaker.uid, boss.uid)
-  assert.equal(run.combat!.enemies[0].hp, 112 - 13)
-  assert.equal(run.combat!.enemies[0].block, 2)
+  assert.equal(run.combat!.enemies[0].hp, 96 - 13)
+  assert.equal(run.combat!.enemies[0].block, 1)
   assert.equal(run.combat!.enemies[0].vulnerable, 3)
 
-  // Play Pulse Burst+ (4 hits, each 9 dmg, each hit vs 2 reactive armor block -> 7 HP dmg per hit = 28 HP dmg!)
+  // Play Pulse Burst+ (4 hits, each 9 dmg, each hit vs 1 reactive armor block -> 8 HP dmg per hit = 32 HP dmg!)
   const burst = run.combat!.hand.find((c) => c.defId === 'pulse_burst')!
   run = playCard(run, burst.uid, boss.uid)
-  assert.equal(run.combat!.enemies[0].hp, 112 - 13 - 28)
-  assert.equal(run.combat!.enemies[0].block, 2)
+  assert.equal(run.combat!.enemies[0].hp, 96 - 13 - 32)
+  assert.equal(run.combat!.enemies[0].block, 1)
 })
 
 test('5. Fortress archetype: Barricade+ retains unlimited block, Armor Double+ loops, 0-cost Shield Slam+ nukes', () => {
@@ -317,10 +321,12 @@ test('5. Fortress archetype: Barricade+ retains unlimited block, Armor Double+ l
   assert.equal(run.combat!.player.block, 48)
   assert.ok(run.combat!.discardPile.some((c) => c.defId === 'armor_double'))
 
-  // Play 0-cost Shield Slam+ -> 48 damage (14 absorbed by Boss Fortify block -> 34 HP damage)
+  // Play 0-cost Shield Slam+ -> first gains +4 block (48 -> 52), then deals 52 damage
+  // (10 absorbed by Boss Fortify block -> 42 HP damage against 96 HP Boss!)
   const slam = run.combat!.hand.find((c) => c.defId === 'shield_slam')!
   run = playCard(run, slam.uid, bossUid)
-  assert.equal(run.combat!.enemies[0].hp, 112 - (48 - 14))
+  assert.equal(run.combat!.player.block, 52)
+  assert.equal(run.combat!.enemies[0].hp, 96 - (52 - 10))
 })
 
 test('6. Virus archetype: pierces Block, Catalyst+ triples, Kernel Detonate refunds 2 energy on kill, Venom Funnel transfers', () => {
@@ -525,8 +531,8 @@ test('9. Relic hooks: Shuriken, Fan Shield, Zero Anchor, Capacitor Bank, Holo Pr
   const storm = run.combat!.hand.find((c) => c.defId === 'blade_storm')!
   run = playCard(run, storm.uid, bossUid)
   assert.equal(run.combat!.player.energy, 2)
-  // 4 hits of (5 + 1 str) = 6 dmg each against 2 reactive armor block -> 4 HP dmg per hit = 16 HP dmg!
-  assert.equal(run.combat!.enemies[0].hp, hpBeforeStorm - 16)
+  // 4 hits of (5 + 1 str) = 6 dmg each against 1 reactive armor block -> 5 HP dmg per hit = 20 HP dmg!
+  assert.equal(run.combat!.enemies[0].hp, hpBeforeStorm - 20)
 
   // End turn with 2 unspent energy and 1 phase_shield in hand:
   // Capacitor Bank carries 1 energy (next turn 4 + 1 = 5), Quantum Pyramid retains phase_shield!
@@ -759,7 +765,7 @@ test('14. Auto-Save round-trip, corrupted storage tolerance, event execution, an
   assert.ok(afterEv.activeEvent?.resolvedText)
 })
 
-test('15. Headless Balance Sim: Overclock Cycle deck defeats Act 3 Final Boss (Singularity Nexus 220 HP)', () => {
+test('15. Headless Balance Sim: Overclock Cycle deck defeats Act 3 Final Boss (Singularity Nexus 260 HP)', () => {
   let run = createNewRun(777)
   run = {
     ...run,
@@ -890,4 +896,957 @@ test('16. Headless Balance Sim: Fortress Barricade & Virus Catalyst decks both d
     `Virus deck should beat Final Boss (phase=${virusSim.run.phase}, hp=${virusSim.run.hp}, bossHp=${virusSim.run.combat?.enemies[0].hp})`
   )
   assert.ok(virusSim.run.hp > 0)
+})
+
+test('17. [DEV-S0-1] precision_seek with ember_core + overclock_loop never drains drawPile into 0-candidate softlock', () => {
+  let run = createNewRun(1701)
+  run = {
+    ...run,
+    relics: ['nano_reflow', 'ember_core'],
+    deck: makeDeck([
+      ['overclock_loop', true], // 1st card
+      ['overclock_warmup', false], // 2nd card
+      ['overclock_warmup', false], // 3rd card
+      ['precision_seek', false], // 4th card -> triggers exhaust + overclock_loop!
+      ['pulse_strike', false],
+      ['phase_shield', false],
+    ]),
+  }
+  run = startCombatEncounter(run, ['hunter_mk2'], 'elite')
+  const all = [...run.combat!.hand, ...run.combat!.drawPile]
+  const loop = all.find((c) => c.defId === 'overclock_loop')!
+  const warmups = all.filter((c) => c.defId === 'overclock_warmup')
+  const seek = all.find((c) => c.defId === 'precision_seek')!
+  const drawCards = all.filter((c) => c.defId === 'pulse_strike' || c.defId === 'phase_shield')
+  assert.equal(drawCards.length, 2)
+
+  // Setup: hand has 4 cards to play, drawPile has EXACTLY 2 cards, discardPile is empty
+  run = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      hand: [loop, warmups[0], warmups[1], seek],
+      drawPile: [],
+      discardPile: [],
+    },
+  }
+  // Play 3 cards first (drawPile empty so warmups draw 0), then place 2 cards into drawPile
+  run = playCard(run, loop.uid)
+  run = playCard(run, warmups[0].uid)
+  run = playCard(run, warmups[1].uid)
+  run = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      drawPile: drawCards,
+      discardPile: [],
+    },
+  }
+
+  // 4th card played is precision_seek: ember_core & overclock_loop MUST NOT drain drawPile before selection!
+  run = playCard(run, seek.uid)
+  assert.equal(run.combat!.pendingSelection?.kind, 'seek_draw')
+  assert.equal(run.combat!.drawPile.length, 2, 'drawPile must keep both candidates for selection')
+
+  // Player selects first candidate; THEN deferred ember_core + overclock_loop run cleanly
+  run = resolvePendingCardSelection(run, drawCards[0].uid)
+  assert.equal(run.combat!.pendingSelection, null)
+  assert.ok(run.combat!.hand.some((c) => c.uid === drawCards[0].uid))
+  assert.ok(
+    run.combat!.hand.some((c) => c.uid === drawCards[1].uid),
+    'deferred ember_core should draw the remaining card afterwards'
+  )
+  assert.ok(run.combat!.exhaustPile.some((c) => c.uid === seek.uid))
+  assert.equal(
+    run.combat!.player.energy,
+    4,
+    'overclock_loop should grant +1 energy after selection'
+  )
+
+  // Defensive fallback: if pendingSelection somehow has empty candidate pool, resolvePendingCardSelection clears it safely
+  const forcedEmpty: RunState = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      drawPile: [],
+      pendingSelection: {
+        kind: 'seek_draw',
+        sourceCardUid: 'fake',
+        sourceDefId: 'precision_seek',
+        sourceUpgraded: false,
+      },
+    },
+  }
+  const recovered = resolvePendingCardSelection(forcedEmpty, 'non-existent')
+  assert.equal(recovered.combat!.pendingSelection, null)
+})
+
+test('18. [DEV-S1-2] precision_seek at MAX_HAND_SIZE (10) moves sought card to discardPile with 100% card conservation', () => {
+  let run = createNewRun(1801)
+  const deckSpecs: Array<[string, boolean?]> = [
+    ['precision_seek', true],
+    ...Array.from({ length: 10 }, (): [string, boolean] => ['pulse_strike', false]),
+    ['armor_breaker', false],
+    ['blade_storm', false],
+  ]
+  run = { ...run, deck: makeDeck(deckSpecs) }
+  run = startCombatEncounter(run, ['hunter_mk2'], 'elite')
+
+  const all = [...run.combat!.hand, ...run.combat!.drawPile]
+  const seek = all.find((c) => c.defId === 'precision_seek')!
+  const breaker = all.find((c) => c.defId === 'armor_breaker')!
+  const storm = all.find((c) => c.defId === 'blade_storm')!
+  const tenStrikes = all.filter((c) => c.defId === 'pulse_strike')
+  assert.equal(tenStrikes.length, 10)
+
+  // Case A: 2 cards in drawPile -> pendingSelection -> hand already full (10) after removing seek!
+  run = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      hand: [seek, ...tenStrikes],
+      drawPile: [breaker, storm],
+      discardPile: [],
+      exhaustPile: [],
+    },
+  }
+  const totalBefore =
+    run.combat!.hand.length +
+    run.combat!.drawPile.length +
+    run.combat!.discardPile.length +
+    run.combat!.exhaustPile.length
+
+  run = playCard(run, seek.uid)
+  assert.equal(run.combat!.hand.length, MAX_HAND_SIZE)
+  assert.equal(run.combat!.pendingSelection?.kind, 'seek_draw')
+
+  run = resolvePendingCardSelection(run, breaker.uid)
+  assert.equal(run.combat!.pendingSelection, null)
+  assert.equal(run.combat!.hand.length, MAX_HAND_SIZE)
+  assert.ok(
+    run.combat!.discardPile.some((c) => c.uid === breaker.uid),
+    'sought card must go to discardPile when hand is full'
+  )
+  assert.ok(run.combat!.log.some((entry) => entry.text.includes('手牌已满')))
+  const totalAfter =
+    run.combat!.hand.length +
+    run.combat!.drawPile.length +
+    run.combat!.discardPile.length +
+    run.combat!.exhaustPile.length
+  assert.equal(totalAfter, totalBefore, 'total cards must be 100% conserved')
+
+  // Case B: single card in drawPile auto-fetch at full hand (10) also goes to discardPile without eating the card
+  const seek2: CardInstance = { uid: 'extra-seek', defId: 'precision_seek', upgraded: false }
+  let runB: RunState = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      hand: [seek2, ...tenStrikes],
+      drawPile: [storm],
+      discardPile: [],
+      exhaustPile: [],
+    },
+  }
+  runB = playCard(runB, seek2.uid)
+  assert.equal(runB.combat!.hand.length, MAX_HAND_SIZE)
+  assert.equal(runB.combat!.drawPile.length, 0)
+  assert.ok(runB.combat!.discardPile.some((c) => c.uid === storm.uid))
+  assert.ok(runB.combat!.exhaustPile.some((c) => c.uid === seek2.uid))
+})
+
+test('19. [DEV-S1-1] Player Vulnerable stays active during enemy turn and newly applied Vulnerable persists into next turn', () => {
+  // Part A: Pre-existing 1 Vulnerable amplifies enemy attack (matches preview!) and decays AFTER enemy turn
+  let run = createNewRun(1901)
+  run = startCombatEncounter(run, ['patrol_drone'], 'combat')
+  run = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      player: { ...run.combat!.player, vulnerable: 1, block: 0 },
+    },
+  }
+  // Patrol Drone Turn 1 base damage = 9 -> with 1 Vulnerable = floor(9 * 1.5) = 13
+  const preview = computeEnemyIntentPreview(run.combat!.enemies[0], run.combat!.player)
+  assert.equal(preview.totalDamage, 13)
+  const hpBefore = run.hp
+  run = endPlayerTurn(run)
+  assert.equal(hpBefore - run.hp, 13, 'enemy attack must match x1.5 Vulnerable preview')
+  assert.equal(
+    run.combat!.player.vulnerable,
+    0,
+    'pre-existing 1 Vulnerable decays after enemy turn'
+  )
+
+  // Part B: Enemy applies 1 Vulnerable when player had 0 -> does NOT decay immediately, persists to next turn!
+  let runB = createNewRun(1902)
+  runB = startCombatEncounter(runB, ['toxin_wasp'], 'combat')
+  // Set toxin_wasp to intentIndex 1: '毒雾喷射' (damage 5, applyVulnerable 1)
+  runB = {
+    ...runB,
+    combat: {
+      ...runB.combat!,
+      enemies: [{ ...runB.combat!.enemies[0], intentIndex: 1 }],
+      player: { ...runB.combat!.player, vulnerable: 0, block: 0 },
+    },
+  }
+  const hpB0 = runB.hp
+  runB = endPlayerTurn(runB)
+  assert.equal(hpB0 - runB.hp, 5, 'player had 0 Vulnerable during the attack')
+  assert.equal(
+    runB.combat!.player.vulnerable,
+    1,
+    'newly applied 1 Vulnerable must persist into next player turn'
+  )
+  // Next turn toxin_wasp uses intentIndex 0: '连刺' 3x2 -> with 1 Vulnerable = floor(3*1.5)*2 = 4*2 = 8
+  const nextPreview = computeEnemyIntentPreview(runB.combat!.enemies[0], runB.combat!.player)
+  assert.equal(nextPreview.totalDamage, 8)
+  const hpB1 = runB.hp
+  runB = endPlayerTurn(runB)
+  assert.equal(hpB1 - runB.hp, 8)
+  assert.equal(
+    runB.combat!.player.vulnerable,
+    0,
+    'Vulnerable decays after the amplified enemy turn'
+  )
+})
+
+test('20. [DEV-S1-3] Vampiric Siphon & Nano Reflow never revive a 0 HP dead player', () => {
+  // Case A: Player attacks thorny enemy with multi-hit at 2 HP -> hit 1 kills both enemy and player -> defeat, 0 HP
+  let runA = createNewRun(2001)
+  runA = {
+    ...runA,
+    hp: 2,
+    relics: ['nano_reflow', 'vampiric_siphon'],
+    deck: makeDeck([
+      ['pulse_burst', false], // 3x3 hits
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  runA = startCombatEncounter(runA, ['phase_guardian'], 'combat') // thorns: 2
+  runA = {
+    ...runA,
+    combat: {
+      ...runA.combat!,
+      enemies: [{ ...runA.combat!.enemies[0], hp: 3 }],
+    },
+  }
+  const burst = runA.combat!.hand.find((c) => c.defId === 'pulse_burst')!
+  runA = playCard(runA, burst.uid, runA.combat!.enemies[0].uid)
+  assert.equal(
+    runA.hp,
+    0,
+    'dead player must remain at 0 HP and never be revived by Vampiric Siphon'
+  )
+  assert.equal(runA.phase, 'defeat')
+  assert.equal(runA.combat!.resolved, 'defeat')
+
+  // Case B: Enemy lethal attack kills player who has Thorns + Vampiric Siphon -> player dies, no thorns retaliation, no revive
+  let runB = createNewRun(2002)
+  runB = {
+    ...runB,
+    hp: 5,
+    relics: ['nano_reflow', 'vampiric_siphon'],
+  }
+  runB = startCombatEncounter(runB, ['patrol_drone'], 'combat') // 9 dmg turn 1
+  runB = {
+    ...runB,
+    combat: {
+      ...runB.combat!,
+      player: { ...runB.combat!.player, block: 0, thorns: 10 },
+      enemies: [{ ...runB.combat!.enemies[0], hp: 5 }],
+    },
+  }
+  runB = endPlayerTurn(runB)
+  assert.equal(runB.hp, 0)
+  assert.equal(runB.phase, 'defeat')
+  assert.equal(
+    runB.combat!.enemies[0].hp,
+    5,
+    'dead player must not trigger Thorns retaliation after lethal hit'
+  )
+})
+
+test('21. [DEV-S1-4] loadSavedRunState deep schema validation rejects and clears corrupted saves', () => {
+  const validBase = createNewRun(2101)
+  const makeRaw = (mutator: (run: Record<string, unknown>) => void): string => {
+    const clone = JSON.parse(JSON.stringify(validBase)) as Record<string, unknown>
+    mutator(clone)
+    return JSON.stringify({ schemaVersion: 1, savedAt: Date.now(), run: clone })
+  }
+
+  const corruptedPayloads = [
+    makeRaw((r) => {
+      r.hp = 0
+    }),
+    makeRaw((r) => {
+      r.hp = 999 // > maxHp
+    }),
+    makeRaw((r) => {
+      r.gold = -10
+    }),
+    makeRaw((r) => {
+      r.relics = ['nano_reflow', 'nonexistent_relic']
+    }),
+    makeRaw((r) => {
+      r.potions = ['invalid_potion']
+    }),
+    makeRaw((r) => {
+      r.deck = [{ uid: 'c-1', defId: 'unknown_card', upgraded: false }]
+    }),
+    makeRaw((r) => {
+      r.stats = null
+    }),
+    makeRaw((r) => {
+      r.currentNodeId = 'f99-ghost'
+    }),
+    makeRaw((r) => {
+      r.phase = 'combat'
+      r.combat = null
+    }),
+    makeRaw((r) => {
+      r.phase = 'event'
+      r.activeEvent = {
+        eventId: 'unknown_event_id',
+        title: 'bad',
+        subtitle: 'bad',
+        body: 'bad',
+        options: [],
+        resolvedText: null,
+      }
+    }),
+    makeRaw((r) => {
+      r.phase = 'shop'
+      r.shop = null
+    }),
+    makeRaw((r) => {
+      r.phase = 'reward'
+      r.reward = null
+    }),
+  ]
+
+  for (const payload of corruptedPayloads) {
+    const storage = createMemoryStorage({ [CYBER_SPIRE_SAVE_KEY]: payload })
+    assert.equal(loadSavedRunState(storage), null)
+    assert.equal(
+      storage.getItem(CYBER_SPIRE_SAVE_KEY),
+      null,
+      'corrupted save should be cleared from storage'
+    )
+  }
+
+  // Valid combat run round-trips cleanly
+  const combatRun = startCombatEncounter(createNewRun(2102), ['patrol_drone'], 'combat')
+  const validStorage = createMemoryStorage()
+  assert.equal(saveRunState(combatRun, validStorage), true)
+  const loadedCombat = loadSavedRunState(validStorage)
+  assert.ok(loadedCombat)
+  assert.equal(loadedCombat.phase, 'combat')
+  assert.equal(loadedCombat.combat?.enemies[0].templateId, 'patrol_drone')
+})
+
+test('22. [DEV-S1-5] Eliminates Act 1 Turn-1 0-cost infinite loop on combat_focus+ & swift_thrust+', () => {
+  let run = createNewRun(2201)
+  run = {
+    ...run,
+    deck: makeDeck([
+      ['combat_focus', true], // 0 cost: discard 1, draw 2, +4 temp str (cap 3 draws/turn)
+      ['combat_focus', true],
+      ['swift_thrust', true], // 0 cost: 6 dmg, combo draw capped at 3/turn
+      ['swift_thrust', true],
+      ['swift_thrust', true],
+    ]),
+  }
+  run = startCombatEncounter(run, ['singularity_nexus'], 'boss')
+  // Give Boss huge HP so we test pure card-play termination on Turn 1
+  run = {
+    ...run,
+    combat: {
+      ...run.combat!,
+      enemies: [{ ...run.combat!.enemies[0], hp: 9999, maxHp: 9999 }],
+    },
+  }
+  const bossUid = run.combat!.enemies[0].uid
+
+  let steps = 0
+  while (run.phase === 'combat' && run.combat && steps < 100) {
+    if (run.combat.pendingSelection) {
+      const discardTarget = run.combat.hand[0]
+      if (!discardTarget) break
+      run = resolvePendingCardSelection(run, discardTarget.uid)
+      continue
+    }
+    const nextCard = run.combat.hand.find((c) => isCardPlayable(c, run.combat!))
+    if (!nextCard) break
+    run = playCard(run, nextCard.uid, bossUid)
+    steps += 1
+  }
+
+  assert.ok(
+    steps <= 20,
+    `5-card 0-cost deck must terminate cleanly without infinite loop (played ${steps} cards)`
+  )
+  assert.equal(run.combat!.hand.length, 0, 'turn 1 play loop naturally drains hand to 0')
+})
+
+test('23. [DEV-S1-6] Holo Mirror double-play executes pendingSelection cards twice cleanly', () => {
+  // Part A: Holo Mirror + Precision Seek fetches 2 cards in sequence
+  let runA = createNewRun(2301)
+  runA = {
+    ...runA,
+    deck: makeDeck([
+      ['holo_mirror', false],
+      ['precision_seek', false],
+      ['pulse_strike', false],
+      ['phase_shield', false],
+      ['armor_breaker', false],
+    ]),
+  }
+  runA = startCombatEncounter(runA, ['hunter_mk2'], 'elite')
+  const allA = [...runA.combat!.hand, ...runA.combat!.drawPile]
+  const mirrorA = allA.find((c) => c.defId === 'holo_mirror')!
+  const seekA = allA.find((c) => c.defId === 'precision_seek')!
+  const drawA = allA.filter((c) => c.uid !== mirrorA.uid && c.uid !== seekA.uid)
+  runA = {
+    ...runA,
+    combat: { ...runA.combat!, hand: [mirrorA, seekA], drawPile: drawA, discardPile: [] },
+  }
+
+  runA = playCard(runA, mirrorA.uid)
+  runA = playCard(runA, seekA.uid)
+  assert.equal(runA.combat!.pendingSelection?.kind, 'seek_draw')
+  assert.equal(runA.combat!.pendingSelection?.remainingExecutions, 1)
+
+  runA = resolvePendingCardSelection(runA, drawA[0].uid)
+  // Second execution still has 2 cards in drawPile -> opens second seek_draw!
+  assert.equal(runA.combat!.pendingSelection?.kind, 'seek_draw')
+  assert.equal(runA.combat!.pendingSelection?.remainingExecutions, 0)
+
+  runA = resolvePendingCardSelection(runA, drawA[1].uid)
+  assert.equal(runA.combat!.pendingSelection, null)
+  assert.equal(runA.combat!.hand.length, 2)
+  assert.ok(runA.combat!.exhaustPile.some((c) => c.uid === seekA.uid))
+
+  // Part B: Holo Mirror + Furnace Recycle gains block twice and exhausts twice
+  let runB = createNewRun(2302)
+  runB = {
+    ...runB,
+    deck: makeDeck([
+      ['holo_mirror', false],
+      ['furnace_recycle', false],
+      ['pulse_strike', false],
+      ['phase_shield', false],
+      ['pulse_strike', false],
+      ['phase_shield', false],
+    ]),
+  }
+  runB = startCombatEncounter(runB, ['hunter_mk2'], 'elite')
+  const allB = [...runB.combat!.hand, ...runB.combat!.drawPile]
+  const mirrorB = allB.find((c) => c.defId === 'holo_mirror')!
+  const furnB = allB.find((c) => c.defId === 'furnace_recycle')!
+  const restB = allB.filter((c) => c.uid !== mirrorB.uid && c.uid !== furnB.uid)
+  runB = {
+    ...runB,
+    combat: {
+      ...runB.combat!,
+      hand: [mirrorB, furnB, restB[0], restB[1]],
+      drawPile: [restB[2], restB[3]],
+      discardPile: [],
+    },
+  }
+  runB = playCard(runB, mirrorB.uid)
+  runB = playCard(runB, furnB.uid)
+  assert.equal(runB.combat!.player.block, 9)
+  assert.equal(runB.combat!.pendingSelection?.kind, 'exhaust_hand')
+  assert.equal(runB.combat!.pendingSelection?.remainingExecutions, 1)
+
+  runB = resolvePendingCardSelection(runB, restB[0].uid)
+  assert.equal(runB.combat!.player.block, 18, 'second Furnace Recycle execution grants +9 block')
+  assert.equal(runB.combat!.pendingSelection?.kind, 'exhaust_hand')
+
+  runB = resolvePendingCardSelection(runB, restB[1].uid)
+  assert.equal(runB.combat!.pendingSelection, null)
+  assert.equal(
+    runB.combat!.exhaustPile.length,
+    3,
+    'holo_mirror + 2 exhausted cards from double Furnace Recycle'
+  )
+  assert.ok(runB.combat!.exhaustPile.some((c) => c.uid === restB[0].uid))
+  assert.ok(runB.combat!.exhaustPile.some((c) => c.uid === restB[1].uid))
+  assert.ok(runB.combat!.discardPile.some((c) => c.uid === furnB.uid))
+})
+
+test('24. [DEV-S2-1 & DEV-S2-3] resolveExhaustHooks writes back healPlayer and compute_overload tracks exact HP loss', () => {
+  // Part A: Ash Protocol exhaust damage kills first enemy -> Vampiric Siphon heals +5 HP!
+  let runA = createNewRun(2401)
+  runA = {
+    ...runA,
+    hp: 50,
+    maxHp: 76,
+    relics: ['vampiric_siphon'], // omit nano_reflow to isolate vampiric_siphon +5 HP
+    deck: makeDeck([
+      ['ash_protocol', true], // +8 random dmg per exhaust
+      ['max_compute', false], // exhaust card
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  runA = startCombatEncounter(runA, ['worm_crawler', 'toxin_wasp'], 'combat')
+  runA = {
+    ...runA,
+    combat: {
+      ...runA.combat!,
+      enemies: [
+        { ...runA.combat!.enemies[0], hp: 5 },
+        { ...runA.combat!.enemies[1], hp: 5 },
+      ],
+    },
+  }
+  runA = playCard(runA, runA.combat!.hand.find((c) => c.defId === 'ash_protocol')!.uid)
+  runA = playCard(runA, runA.combat!.hand.find((c) => c.defId === 'max_compute')!.uid)
+  assert.equal(runA.hp, 55, 'Ash Protocol exhaust kill must propagate Vampiric Siphon +5 HP heal')
+
+  // Part B: compute_overload at 2 HP loses only 1 HP (clamped to 1) -> damageTakenInCombat += 1 (not 3)
+  let runB = createNewRun(2402)
+  runB = {
+    ...runB,
+    hp: 2,
+    deck: makeDeck([
+      ['compute_overload', false], // hpCost 3
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  runB = startCombatEncounter(runB, ['patrol_drone'], 'combat')
+  const ov = runB.combat!.hand.find((c) => c.defId === 'compute_overload')!
+  runB = playCard(runB, ov.uid)
+  assert.equal(runB.hp, 1)
+  assert.equal(runB.combat!.player.damageTakenInCombat, 1)
+})
+
+test('25. [DEV-S2-2 & DEV-S3-1] Chained Vulnerable incoming damage, Bio Amplifier live desc, and estimateCardDamagePreview', () => {
+  // Part A: Chained Vulnerable from left enemy amplifies right enemy in computeTotalIncomingDamage
+  let runA = createNewRun(2501)
+  runA = startCombatEncounter(runA, ['toxin_wasp', 'patrol_drone'], 'combat')
+  // Left toxin_wasp on intentIndex 1 (5 dmg + applyVulnerable 1); right patrol_drone on intentIndex 0 (9 dmg)
+  runA = {
+    ...runA,
+    combat: {
+      ...runA.combat!,
+      enemies: [
+        { ...runA.combat!.enemies[0], intentIndex: 1 },
+        { ...runA.combat!.enemies[1], intentIndex: 0 },
+      ],
+    },
+  }
+  // 5 + floor(9 * 1.5) = 5 + 13 = 18!
+  assert.equal(computeTotalIncomingDamage(runA.combat!), 18)
+
+  // Part B: formatCardLiveDescription includes bio_amplifier on kernel_detonate+ (even with 3 args!)
+  let runB = createNewRun(2502)
+  runB = {
+    ...runB,
+    relics: ['nano_reflow', 'bio_amplifier'],
+    deck: makeDeck([
+      ['kernel_detonate', true],
+      ['trojan_inject', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  runB = startCombatEncounter(runB, ['hunter_mk2'], 'elite')
+  runB = {
+    ...runB,
+    combat: {
+      ...runB.combat!,
+      enemies: [{ ...runB.combat!.enemies[0], virus: 6 }],
+    },
+  }
+  const det = runB.combat!.hand.find((c) => c.defId === 'kernel_detonate')!
+  const desc3Arg = formatCardLiveDescription(det, runB.combat!, runB.combat!.enemies[0])
+  assert.ok(
+    desc3Arg.includes('施加 4 层病毒'),
+    `Expected +4 virus with bio_amplifier, got: ${desc3Arg}`
+  )
+  assert.ok(desc3Arg.includes('10 点穿甲病毒伤'), `Expected 10 piercing dmg, got: ${desc3Arg}`)
+
+  // Part C: estimateCardDamagePreview accounts for reactiveArmor, multi-hit, Dual Coprocessor (upgraded 1-cost Armor Breaker+), & Bio Amplifier
+  let runC = createNewRun(2503)
+  runC = {
+    ...runC,
+    relics: ['nano_reflow', 'dual_coprocessor', 'bio_amplifier'],
+    deck: makeDeck([
+      ['armor_breaker', true], // base cost 2, upgraded cost 1 -> Dual Coprocessor eligible!
+      ['pulse_burst', true], // 4x3 hits
+      ['kernel_detonate', true],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  runC = startCombatEncounter(runC, ['ironclad_core'], 'boss') // 96 HP, reactiveArmor 1
+  const boss = runC.combat!.enemies[0]
+
+  // Armor Breaker+ doubled by Dual Coprocessor:
+  // Hit 1: 10 dmg -> boss HP 86, block becomes 1 (reactiveArmor), vuln becomes 3
+  // Hit 2: floor(10*1.5)=15 dmg -> 1 blocked, 14 HP dmg -> total 24 HP dmg!
+  const breakerCard = runC.combat!.hand.find((c) => c.defId === 'armor_breaker')!
+  const breakerPrev = estimateCardDamagePreview(runC.combat!, runC, breakerCard, boss.uid)
+  assert.equal(breakerPrev.executions, 2)
+  assert.equal(breakerPrev.expectedHpDamage, 24)
+  assert.equal(breakerPrev.blockedDamage, 1)
+
+  // Verify actual playCard matches estimateCardDamagePreview to the single HP!
+  const afterBreaker = playCard(runC, breakerCard.uid, boss.uid)
+  assert.equal(boss.hp - afterBreaker.combat!.enemies[0].hp, breakerPrev.expectedHpDamage)
+
+  // Pulse Burst+ (4 hits of 3 dmg against ironclad_core with reactiveArmor 1 & 0 initial block):
+  // Hit 1: 3 HP (block->1), Hits 2..4: 2 HP each (1 blocked each) => 3 + 6 = 9 HP dmg, 3 blocked!
+  const burstCard = runC.combat!.hand.find((c) => c.defId === 'pulse_burst')!
+  const burstPrev = estimateCardDamagePreview(runC.combat!, runC, burstCard, boss.uid)
+  assert.equal(burstPrev.executions, 1)
+  assert.equal(burstPrev.totalHits, 4)
+  assert.equal(burstPrev.expectedHpDamage, 9)
+  assert.equal(burstPrev.blockedDamage, 3)
+
+  // Kernel Detonate+ with bio_amplifier (0 initial virus -> +4 virus -> 4 piercing HP dmg)
+  const detCard = runC.combat!.hand.find((c) => c.defId === 'kernel_detonate')!
+  const detPrev = estimateCardDamagePreview(runC.combat!, runC, detCard, boss.uid)
+  assert.equal(detPrev.piercing, true)
+  assert.equal(detPrev.expectedHpDamage, 4)
+})
+
+test('26. [DEV-S1-7] Balance tuning: Bosses, single enemies, cards, and relics match exact specifications', () => {
+  // 1. Singularity Nexus 260 HP & Phase 2 cleanses 50% virus, gains +28 block & +3 strength
+  let bossRun = createNewRun(2601)
+  bossRun = {
+    ...bossRun,
+    deck: makeDeck([
+      ['pulse_strike', true],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  bossRun = startCombatEncounter(bossRun, ['singularity_nexus'], 'boss')
+  assert.equal(bossRun.combat!.enemies[0].maxHp, 260)
+  bossRun = {
+    ...bossRun,
+    combat: {
+      ...bossRun.combat!,
+      enemies: [{ ...bossRun.combat!.enemies[0], hp: 135, virus: 21 }],
+    },
+  }
+  bossRun = playCard(
+    bossRun,
+    bossRun.combat!.hand.find((c) => c.defId === 'pulse_strike')!.uid,
+    bossRun.combat!.enemies[0].uid
+  )
+  const p2Boss = bossRun.combat!.enemies[0]
+  assert.equal(p2Boss.phase2Triggered, true)
+  assert.equal(p2Boss.virus, 21 - Math.floor(21 * 0.5), 'Phase 2 cleanses floor(virus * 0.5)')
+  assert.equal(p2Boss.block, 28)
+  assert.equal(p2Boss.strength, 3)
+
+  // 2. Firewall Arbiter (185 HP, 20 ray, +3 strength), Jammer Unit (68 HP, 8 dmg Turn 1), Runaway Core (108 HP, 18 dmg Turn 1)
+  const arbiter = startCombatEncounter(createNewRun(2602), ['firewall_arbiter'], 'boss').combat!
+    .enemies[0]
+  assert.equal(arbiter.maxHp, 185)
+  assert.equal(arbiter.pattern[1].damage, 20)
+  assert.equal(arbiter.pattern[3].strengthGain, 3)
+
+  const jammerCombat = startCombatEncounter(createNewRun(2603), ['jammer_unit'], 'combat').combat!
+  assert.equal(jammerCombat.enemies[0].maxHp, 68)
+  const jammerIntent = computeEnemyIntentPreview(jammerCombat.enemies[0], jammerCombat.player)
+  assert.equal(jammerIntent.totalDamage, 8, 'Jammer Unit Turn 1 must preview 8 attack damage')
+
+  const coreCombat = startCombatEncounter(createNewRun(2604), ['runaway_core'], 'combat').combat!
+  assert.equal(coreCombat.enemies[0].maxHp, 108)
+  assert.equal(coreCombat.enemies[0].pattern[0].damage, 18)
+
+  // 3. Iron Bastion triggers on existing block OR prior skill played (NOT attack!)
+  let bastionRun = createNewRun(2605)
+  bastionRun = {
+    ...bastionRun,
+    deck: makeDeck([
+      ['pulse_strike', false],
+      ['iron_bastion', false],
+      ['iron_bastion', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  bastionRun = startCombatEncounter(bastionRun, ['patrol_drone'], 'combat')
+  const enemyUid = bastionRun.combat!.enemies[0].uid
+  // Playing an attack alone does NOT trigger Iron Bastion bonus
+  bastionRun = playCard(
+    bastionRun,
+    bastionRun.combat!.hand.find((c) => c.defId === 'pulse_strike')!.uid,
+    enemyUid
+  )
+  const bastions = bastionRun.combat!.hand.filter((c) => c.defId === 'iron_bastion')
+  bastionRun = playCard(bastionRun, bastions[0].uid)
+  assert.equal(
+    bastionRun.combat!.player.block,
+    8,
+    'Iron Bastion with 0 block & 0 prior skills gives base 8'
+  )
+  // Second Iron Bastion sees block > 0 AND prior skill -> +12 block (total 20)!
+  bastionRun = playCard(bastionRun, bastions[1].uid)
+  assert.equal(bastionRun.combat!.player.block, 20)
+
+  // 4. Latent Plague (2/3), Firewall Blur (5/7), Pulse Thorns (3/5 thorns, 4/6 block), Furnace Recycle (always draw 1 + empty hand safe)
+  let cardRun = createNewRun(2606)
+  cardRun = {
+    ...cardRun,
+    baseEnergy: 6,
+    deck: makeDeck([
+      ['latent_plague', false],
+      ['firewall_blur', false],
+      ['pulse_thorns', true],
+      ['furnace_recycle', false],
+      ['phase_shield', false],
+    ]),
+  }
+  cardRun = startCombatEncounter(cardRun, ['hunter_mk2'], 'elite')
+  cardRun = playCard(cardRun, cardRun.combat!.hand.find((c) => c.defId === 'latent_plague')!.uid)
+  assert.equal(cardRun.combat!.player.latentPlagueStacks, 2)
+  cardRun = playCard(cardRun, cardRun.combat!.hand.find((c) => c.defId === 'firewall_blur')!.uid)
+  assert.equal(cardRun.combat!.player.block, 5)
+  cardRun = playCard(cardRun, cardRun.combat!.hand.find((c) => c.defId === 'pulse_thorns')!.uid)
+  assert.equal(cardRun.combat!.player.thorns, 5)
+  assert.equal(cardRun.combat!.player.block, 5 + 6)
+  // Empty hand Furnace Recycle still grants block and does not lock!
+  cardRun = playCard(cardRun, cardRun.combat!.hand.find((c) => c.defId === 'phase_shield')!.uid)
+  cardRun = playCard(cardRun, cardRun.combat!.hand.find((c) => c.defId === 'furnace_recycle')!.uid)
+  assert.equal(cardRun.combat!.pendingSelection, null)
+  assert.equal(cardRun.combat!.player.block, 5 + 6 + 5 + 9)
+
+  // 5. Neural Tuner triggers on 6th skill for 5 piercing dmg (not 5th!)
+  let tunerRun = createNewRun(2607)
+  tunerRun = {
+    ...tunerRun,
+    baseEnergy: 6,
+    relics: ['nano_reflow', 'neural_tuner'],
+    deck: makeDeck([
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  tunerRun = startCombatEncounter(tunerRun, ['patrol_drone'], 'combat')
+  tunerRun = {
+    ...tunerRun,
+    combat: {
+      ...tunerRun.combat!,
+      hand: [...tunerRun.combat!.hand, ...tunerRun.combat!.drawPile],
+      drawPile: [],
+      enemies: [{ ...tunerRun.combat!.enemies[0], block: 20 }],
+    },
+  }
+  for (let i = 0; i < 5; i++) {
+    tunerRun = playCard(tunerRun, tunerRun.combat!.hand[0].uid)
+  }
+  assert.equal(tunerRun.combat!.enemies[0].hp, 38, 'Neural Tuner must NOT trigger on 5th skill')
+  tunerRun = playCard(tunerRun, tunerRun.combat!.hand[0].uid)
+  assert.equal(tunerRun.combat!.enemies[0].hp, 33, 'Neural Tuner deals 5 piercing dmg on 6th skill')
+
+  // 6. Dual Coprocessor triggers on upgraded 1-cost armor_breaker+ (base cost 2), not on phase_barricade power
+  let dualRun = createNewRun(2608)
+  dualRun = {
+    ...dualRun,
+    baseEnergy: 5,
+    relics: ['nano_reflow', 'dual_coprocessor'],
+    deck: makeDeck([
+      ['phase_barricade', false], // 2-cost power -> should NOT consume dual_coprocessor!
+      ['armor_breaker', true], // 1-cost upgraded (base cost 2) -> SHOULD double-play!
+      ['phase_shield', false],
+      ['phase_shield', false],
+      ['phase_shield', false],
+    ]),
+  }
+  dualRun = startCombatEncounter(dualRun, ['hunter_mk2'], 'elite')
+  dualRun = playCard(dualRun, dualRun.combat!.hand.find((c) => c.defId === 'phase_barricade')!.uid)
+  assert.equal(dualRun.combat!.player.firstTwoCostUsedThisTurn, false)
+  dualRun = playCard(
+    dualRun,
+    dualRun.combat!.hand.find((c) => c.defId === 'armor_breaker')!.uid,
+    dualRun.combat!.enemies[0].uid
+  )
+  assert.equal(dualRun.combat!.player.firstTwoCostUsedThisTurn, true)
+  // Hit 1: 10 dmg (+3 vuln), Hit 2: floor(10 * 1.5) = 15 dmg -> 25 total dmg!
+  assert.equal(dualRun.combat!.enemies[0].hp, 64 - 25)
+})
+
+test('27. [DEV-S2-4] useGameSearch dynamically searches MINI_GAMES & GODOT_TOWER_DEFENSE_META with bilingual aliases', async () => {
+  const searchModuleUrl = new URL('../src/hooks/useGameSearch.ts', import.meta.url).href
+  const { searchGamesAndMiniGames } = (await import(searchModuleUrl)) as {
+    searchGamesAndMiniGames: (
+      games: readonly { id: string; name: string; status?: string }[],
+      searchTerm: string
+    ) => Array<{ id: string; name: string; type: string; mainTab: string }>
+  }
+
+  const spireQueries = ['cyberspire', 'spire', 'roguelike', 'deckbuilder', '卡牌', '爬塔', '肉鸽']
+  for (const q of spireQueries) {
+    const res = searchGamesAndMiniGames([], q)
+    assert.ok(
+      res.some((r) => r.id === 'spire' && r.type === 'mini-game' && r.mainTab === 'playground'),
+      `Query "${q}" should match CyberSpire (spire)`
+    )
+  }
+
+  const godotRes = searchGamesAndMiniGames([], 'godot')
+  assert.ok(
+    godotRes.some((r) => r.id === 'godot-tower-defense' && r.type === 'mini-game'),
+    'Query "godot" should match Godot Tower Defense'
+  )
+
+  const steamRes = searchGamesAndMiniGames(
+    [
+      {
+        id: 'g-1',
+        name: 'Slay the Spire',
+        status: 'playing',
+      },
+    ],
+    'spire'
+  )
+  assert.ok(steamRes.some((r) => r.type === 'steam-game' && r.id === 'g-1'))
+  assert.ok(steamRes.some((r) => r.type === 'mini-game' && r.id === 'spire'))
+  assert.deepEqual(searchGamesAndMiniGames([], '   '), [])
+})
+
+test('28. Multi-seed 3-Archetype Balance Simulation against Act 3 Final Boss (260 HP + Phase 2 Cleanse)', () => {
+  const seeds = Array.from({ length: 20 }, (_, idx) => 3000 + idx * 17)
+  let overclockWins = 0
+  let fortressWins = 0
+  let virusWins = 0
+
+  for (const seed of seeds) {
+    // Archetype 1: Overclock
+    let oRun = createNewRun(seed)
+    oRun = {
+      ...oRun,
+      floor: 12,
+      act: 3,
+      hp: 76,
+      maxHp: 76,
+      relics: ['nano_reflow', 'shuriken_chip', 'fan_shield', 'overclock_battery', 'holo_prism'],
+      deck: makeDeck([
+        ['overclock_loop', true],
+        ['neural_surge', true],
+        ['max_compute', true],
+        ['armor_breaker', true],
+        ['hyper_execution', true],
+        ['pulse_burst', true],
+        ['swift_thrust', true],
+        ['swift_thrust', true],
+        ['tactical_slide', true],
+        ['tactical_slide', true],
+        ['echo_blade', true],
+        ['overclock_warmup', true],
+      ]),
+    }
+    oRun = startCombatEncounter(oRun, ['singularity_nexus'], 'boss')
+    const oSim = simulateCombatHeadless(oRun, [
+      'overclock_loop',
+      'neural_surge',
+      'max_compute',
+      'overclock_warmup',
+      'armor_breaker',
+      'tactical_slide',
+      'swift_thrust',
+      'hyper_execution',
+      'pulse_burst',
+      'echo_blade',
+    ])
+    if (oSim.run.phase === 'victory') overclockWins += 1
+
+    // Archetype 2: Fortress
+    let fRun = createNewRun(seed)
+    fRun = {
+      ...fRun,
+      floor: 12,
+      act: 3,
+      hp: 76,
+      maxHp: 76,
+      relics: ['nano_reflow', 'zero_anchor', 'titan_plating', 'dual_coprocessor'],
+      deck: makeDeck([
+        ['phase_barricade', true],
+        ['stabilize_frame', true],
+        ['pulse_thorns', true],
+        ['orbital_aegis', true],
+        ['armor_double', true],
+        ['armor_double', true],
+        ['shield_slam', true],
+        ['shield_slam', true],
+        ['iron_bastion', true],
+        ['furnace_recycle', true],
+        ['phase_shield', true],
+      ]),
+    }
+    fRun = startCombatEncounter(fRun, ['singularity_nexus'], 'boss')
+    const fSim = simulateCombatHeadless(fRun, [
+      'phase_barricade',
+      'stabilize_frame',
+      'pulse_thorns',
+      'orbital_aegis',
+      'iron_bastion',
+      'furnace_recycle',
+      'phase_shield',
+      'armor_double',
+      'shield_slam',
+    ])
+    if (fSim.run.phase === 'victory') fortressWins += 1
+
+    // Archetype 3: Virus
+    let vRun = createNewRun(seed)
+    vRun = {
+      ...vRun,
+      floor: 12,
+      act: 3,
+      hp: 76,
+      maxHp: 76,
+      relics: ['nano_reflow', 'venom_funnel', 'bio_amplifier', 'quantum_pyramid'],
+      deck: makeDeck([
+        ['latent_plague', true],
+        ['holo_mirror', true],
+        ['trojan_inject', true],
+        ['trojan_inject', true],
+        ['bouncing_worm', true],
+        ['malicious_catalyst', true],
+        ['malicious_catalyst', true],
+        ['kernel_detonate', true],
+        ['firewall_blur', true],
+        ['firewall_blur', true],
+        ['neural_paralysis', true],
+      ]),
+    }
+    vRun = startCombatEncounter(vRun, ['singularity_nexus'], 'boss')
+    const vSim = simulateCombatHeadless(vRun, [
+      'latent_plague',
+      'neural_paralysis',
+      'firewall_blur',
+      'bouncing_worm',
+      'trojan_inject',
+      'holo_mirror',
+      'malicious_catalyst',
+      'kernel_detonate',
+    ])
+    if (vSim.run.phase === 'victory') virusWins += 1
+  }
+
+  assert.ok(overclockWins >= 16, `Overclock archetype should win >=80% (won ${overclockWins}/20)`)
+  assert.ok(fortressWins >= 16, `Fortress archetype should win >=80% (won ${fortressWins}/20)`)
+  assert.ok(virusWins >= 16, `Virus archetype should win >=80% (won ${virusWins}/20)`)
 })
