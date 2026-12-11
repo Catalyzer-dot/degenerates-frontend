@@ -22,6 +22,7 @@ import { steamService } from '../services/steam'
 import type { GameStatus } from '../types'
 import {
   mergeGameData,
+  resolveReleaseDate,
   toCreateGameRequest,
   extractAppIdFromSteamUrl,
 } from '../utils/gameDataMapper'
@@ -308,7 +309,7 @@ function HomePage() {
       totalReviews: totalReviews,
       chinesePositivePercentage: undefined,
       chineseTotalReviews: undefined,
-      releaseDate: backendGame.release_date ?? backendGame.release_date_text,
+      releaseDate: resolveReleaseDate(backendGame),
       lastUpdatePublishedAt: backendGame.last_update_published_at,
       comingSoon: comingSoon ?? backendGame.categories?.includes('Coming Soon'),
       isEarlyAccess: isEarlyAccess ?? backendGame.categories?.includes('Early Access'),
@@ -354,10 +355,12 @@ function HomePage() {
       }
 
       // 更新后端数据库（包括评论数据）
+      const nextReleaseDate = releaseInfo.releaseDate ?? newGame.releaseDate
       await gameService.updateGame(newGame.id, {
         positive_percentage: reviews.positivePercentage ?? positivePercentage,
         total_reviews: reviews.totalReviews ?? totalReviews,
-        release_date: releaseInfo.releaseDate ?? newGame.releaseDate,
+        release_date: nextReleaseDate,
+        release_date_text: nextReleaseDate,
         coming_soon: releaseInfo.comingSoon ?? newGame.comingSoon,
         is_early_access: releaseInfo.isEarlyAccess ?? newGame.isEarlyAccess,
       })
@@ -410,23 +413,27 @@ function HomePage() {
       return
     }
 
-    if (updates.status && updates.status !== game.status) {
+    const nextStatus = result.userGame?.status ?? updates.status
+    const nextIsPinned = result.userGame?.is_pinned ?? updates.isPinned
+    const nextUpdatedAt = result.userGame?.updated_at ?? new Date().toISOString()
+
+    if (nextStatus && nextStatus !== game.status) {
       setStatusCounts((prev) => ({
         ...prev,
         [game.status]: Math.max(0, prev[game.status] - 1),
-        [updates.status!]: prev[updates.status!] + 1,
+        [nextStatus]: prev[nextStatus] + 1,
       }))
     }
 
-    // 更新本地状态
+    // 更新本地状态（当后端仅返回 MessageResponse 时，不覆盖本地实体字段）
     setGames((prevGames) =>
       prevGames.map((g) =>
         g.id === id
           ? {
               ...g,
-              ...(updates.status && { status: updates.status }),
-              ...(updates.isPinned !== undefined && { isPinned: updates.isPinned }),
-              lastUpdated: new Date().toISOString(),
+              ...(nextStatus && { status: nextStatus }),
+              ...(nextIsPinned !== undefined && { isPinned: nextIsPinned }),
+              lastUpdated: nextUpdatedAt,
             }
           : g
       )
@@ -440,12 +447,12 @@ function HomePage() {
       return
     }
 
-    // 删除游戏
-    const success = await gameService.deleteGame(id)
+    // 仅从当前用户个人游戏库移除关联，不删除全局公共游戏记录
+    const success = await userGameService.removeUserGame(id)
 
-    // Happy Path: 删除失败
+    // Happy Path: 移除失败
     if (!success) {
-      showToast('删除游戏失败')
+      showToast('移除游戏失败')
       return
     }
 

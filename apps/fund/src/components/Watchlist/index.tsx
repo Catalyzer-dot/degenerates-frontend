@@ -12,7 +12,15 @@ import {
   updateWatchlistPosition,
 } from '@services/api'
 import type { DailyRow, FundPortfolio, GzData, WatchFund } from '@/types'
-import { pct, pctClass } from '@/utils/format'
+import {
+  formatMoney,
+  formatSignedMoney,
+  getBeijingDateString,
+  isTodayDate,
+  pct,
+  pctClass,
+  toNumber,
+} from '@/utils/format'
 import shared from '@/styles/shared.module.scss'
 import styles from './index.module.scss'
 
@@ -39,30 +47,12 @@ interface SortState {
   direction: SortDirection
 }
 
-function toNumber(value: string | null | undefined): number | null {
-  if (!value) return null
-  const num = Number(value)
-  return Number.isFinite(num) ? num : null
-}
-
 function parsePositiveNumber(value: string): number | null {
   const raw = value.trim().replace(/,/g, '')
   if (!raw) return null
   const parsed = Number(raw)
   if (!Number.isFinite(parsed) || parsed <= 0) return null
   return parsed
-}
-
-function getTodayDateString(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function isTodayDate(value: string | null | undefined): boolean {
-  return !!value && value.slice(0, 10) === getTodayDateString()
 }
 
 function withDerivedChange(row: DailyRow | undefined, previous: DailyRow | undefined) {
@@ -172,14 +162,6 @@ function getPositionBasis(fund: WatchFund) {
   return { shares, historyShares, costPrice, costAmount }
 }
 
-function formatMoney(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return '—'
-  return value.toLocaleString('zh-CN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-}
-
 function formatValue(value: number | null | undefined, digits: number): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return value.toLocaleString('zh-CN', {
@@ -201,7 +183,7 @@ async function fetchWatchlistSnapshot(fund: WatchFund): Promise<Row> {
   const latestRows = [...(daily?.rows || [])].sort((a, b) => b.date.localeCompare(a.date))
   const latest = latestRows[0] ? withDerivedChange(latestRows[0], latestRows[1]) : undefined
   const previous = latestRows[1] ? withDerivedChange(latestRows[1], latestRows[2]) : undefined
-  const hasTodayNav = latest?.dwjz && latest.date === getTodayDateString()
+  const hasTodayNav = latest?.dwjz && latest.date === getBeijingDateString()
   const currentDaily = hasTodayNav ? latest : null
   const previousDaily = hasTodayNav ? previous : latest
   const prevNet = previous?.dwjz || gz?.dwjz || ''
@@ -558,7 +540,6 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
     if (profit == null) return total
     return (total ?? 0) + profit
   }, null)
-  const totalPreviousProfitState = moneyClass(totalPreviousProfit)
   const totalCurrentProfit = rows.reduce<number | null>(
     (total, { fund, gz, daily, previousDaily }) => {
       const currentChange = getCurrentChange(gz, daily)
@@ -578,39 +559,43 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
     },
     null
   )
-  const totalCurrentProfitState = moneyClass(totalCurrentProfit)
+
+  const summaryItems = [
+    {
+      label: '上日盈亏',
+      value: totalPreviousProfit,
+      state: moneyClass(totalPreviousProfit),
+      title: '按上一交易日净值涨跌和持有份额合计',
+    },
+    {
+      label: '今日涨跌',
+      value: totalCurrentProfit,
+      state: moneyClass(totalCurrentProfit),
+      title: '按当前净值/估值涨跌和持有份额合计',
+    },
+  ]
+
+  const getSortArrow = (column: SortColumn) =>
+    sort.column === column ? (sort.direction === 'desc' ? '↓' : '↑') : ''
 
   return (
     <section className={shared.section}>
       <div ref={stickyHeadRef} className={styles.stickyHead}>
         <h2>跟踪清单</h2>
         <div className={styles.summaryGroup}>
-          <div
-            className={classNames(
-              styles.totalCost,
-              totalPreviousProfitState ? styles[totalPreviousProfitState] : styles.flat
-            )}
-            title="按上一交易日净值涨跌和持有份额合计"
-          >
-            <span>上日盈亏</span>
-            <strong>
-              {totalPreviousProfit != null && totalPreviousProfit > 0 ? '+' : ''}
-              {formatMoney(totalPreviousProfit)}
-            </strong>
-          </div>
-          <div
-            className={classNames(
-              styles.totalCost,
-              totalCurrentProfitState ? styles[totalCurrentProfitState] : styles.flat
-            )}
-            title="按当前净值/估值涨跌和持有份额合计"
-          >
-            <span>今日涨跌</span>
-            <strong>
-              {totalCurrentProfit != null && totalCurrentProfit > 0 ? '+' : ''}
-              {formatMoney(totalCurrentProfit)}
-            </strong>
-          </div>
+          {summaryItems.map((item) => (
+            <div
+              key={item.label}
+              className={classNames(
+                styles.totalCost,
+                item.state ? styles[item.state] : styles.flat
+              )}
+              title={item.title}
+            >
+              <span>{item.label}</span>
+              <strong>{formatSignedMoney(item.value)}</strong>
+            </div>
+          ))}
         </div>
         <button
           type="button"
@@ -653,9 +638,7 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
                     onClick={() => toggleSort('prevChange')}
                   >
                     上交易日净值涨跌
-                    <span className={styles.sortArrow}>
-                      {sort.column === 'prevChange' ? (sort.direction === 'desc' ? '↓' : '↑') : ''}
-                    </span>
+                    <span className={styles.sortArrow}>{getSortArrow('prevChange')}</span>
                   </th>
                   <th
                     className={classNames(
@@ -666,13 +649,7 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
                     onClick={() => toggleSort('currentChange')}
                   >
                     当前净值/估值涨跌
-                    <span className={styles.sortArrow}>
-                      {sort.column === 'currentChange'
-                        ? sort.direction === 'desc'
-                          ? '↓'
-                          : '↑'
-                        : ''}
-                    </span>
+                    <span className={styles.sortArrow}>{getSortArrow('currentChange')}</span>
                   </th>
                   <th
                     className={classNames(
@@ -683,9 +660,7 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
                     onClick={() => toggleSort('holding')}
                   >
                     当前持有
-                    <span className={styles.sortArrow}>
-                      {sort.column === 'holding' ? (sort.direction === 'desc' ? '↓' : '↑') : ''}
-                    </span>
+                    <span className={styles.sortArrow}>{getSortArrow('holding')}</span>
                   </th>
                   <th className="num">更新</th>
                   <th className="num"></th>
@@ -778,9 +753,7 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
                                 : undefined
                             }
                           >
-                            {currentProfit != null
-                              ? `${currentProfit > 0 ? '+' : ''}${formatMoney(currentProfit)}`
-                              : '—'}
+                            {formatSignedMoney(currentProfit)}
                           </span>
                         </span>
                       </td>
@@ -889,7 +862,7 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
                                 )}
                                 title={
                                   shares != null && costPrice != null
-                                    ? `${formatValue(shares, 2)} 份 × ¥${formatValue(costPrice, 4)}${totalPositionProfit != null ? `，总盈亏 ${totalPositionProfit > 0 ? '+' : ''}${formatMoney(totalPositionProfit)}` : ''}`
+                                    ? `${formatValue(shares, 2)} 份 × ¥${formatValue(costPrice, 4)}${totalPositionProfit != null ? `，总盈亏 ${formatSignedMoney(totalPositionProfit)}` : ''}`
                                     : '尚未设置当前持有'
                                 }
                               >

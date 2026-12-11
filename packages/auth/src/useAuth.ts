@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import {
   login as loginService,
   register as registerService,
@@ -19,20 +19,15 @@ interface UseAuthResult {
 }
 
 function useAuth(): UseAuthResult {
-  const [isLoading, setIsLoading] = useState(true)
-  const [user, setUser] = useState<User | null>(null)
-  const [authenticated, setAuthenticated] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [user, setUser] = useState<User | null>(() => getCurrentUserService())
+  const [authenticated, setAuthenticated] = useState(() => isAuthenticated())
 
   const refreshUser = useCallback(() => {
     const currentUser = getCurrentUserService()
     setUser(currentUser)
     setAuthenticated(isAuthenticated())
   }, [])
-
-  useEffect(() => {
-    refreshUser()
-    setIsLoading(false)
-  }, [refreshUser])
 
   const login = useCallback(
     async (account: string, password: string): Promise<AuthActionResult> => {

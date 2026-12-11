@@ -10,6 +10,7 @@ export {
   clearAuthData,
 } from './auth'
 export { API_BASE_URL } from './api'
+export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './url'
 export type {
   User,
   LoginRequest,

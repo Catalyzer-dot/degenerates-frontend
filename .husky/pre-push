@@ -1,1 +1,1 @@
-cd apps/game-gallery && npm run type-check && npm run lint
+npm run typecheck && npm run lint

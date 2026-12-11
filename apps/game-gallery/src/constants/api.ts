@@ -1,3 +1,5 @@
+import { normalizeApiBaseUrl } from '@degenerates/auth'
+
 // ==================== Steam API ====================
 
 /**
@@ -60,9 +62,11 @@ export const getGitHubFileApiUrl = (owner: string, repo: string, path: string) =
 
 /**
  * 后端 API 基础地址
- * 使用 Bearer Token 认证，无需代理，直接访问后端
+ * - 未设置 VITE_API_URL 时回退线上地址
+ * - 显式配置 VITE_API_URL='' 时保留空串以走同源路径或 Vite 本地代理
+ * - 自动去除尾部多余 '/' 和误配的 '/api' 后缀
  */
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://degenerates.site'
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL)
 
 // ==================== Game API ====================
 

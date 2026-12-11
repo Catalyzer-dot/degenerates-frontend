@@ -14,6 +14,9 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
     open: true,
+    proxy: {
+      '/api': 'http://localhost:8080',
+    },
   },
   build: {
     target: 'es2015',

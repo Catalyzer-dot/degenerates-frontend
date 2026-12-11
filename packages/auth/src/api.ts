@@ -1,4 +1,6 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://degenerates.site'
+import { normalizeApiBaseUrl } from './url'
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL)
 
 const AUTH_LOGIN_API = `${API_BASE_URL}/api/auth/login/password`
 const AUTH_REGISTER_API = `${API_BASE_URL}/api/auth/register`

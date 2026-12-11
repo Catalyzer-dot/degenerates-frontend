@@ -122,6 +122,7 @@ async function createGame(token: string, gameData: GameJson): Promise<boolean> {
     status: gameData.status,
     is_pinned: gameData.isPinned || false,
     release_date: gameData.releaseDate,
+    release_date_text: gameData.releaseDate,
     coming_soon: gameData.comingSoon,
     is_early_access: gameData.isEarlyAccess,
   }
@@ -153,6 +154,7 @@ async function updateGame(token: string, gameId: string, gameData: GameJson): Pr
     name: gameData.name,
     capsule_image: gameData.coverImage,
     release_date: gameData.releaseDate,
+    release_date_text: gameData.releaseDate,
     coming_soon: gameData.comingSoon,
     is_early_access: gameData.isEarlyAccess,
   }

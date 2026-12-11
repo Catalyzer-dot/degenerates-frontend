@@ -4,6 +4,7 @@
  * 全部走后端 degenerates-backend 的 /api/fund/* 接口。
  * 本文件不再直接调天天基金 / 新浪财经（CORS + GBK 由后端处理）。
  */
+import { normalizeApiBaseUrl } from '@degenerates/auth'
 import type {
   DailyData,
   DailyRow,
@@ -20,7 +21,7 @@ import type {
 } from '@/types'
 
 const DEFAULT_API_BASE = import.meta.env.DEV ? 'https://degenerates.site' : ''
-const API_BASE = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE).replace(/\/$/, '')
+const API_BASE = normalizeApiBaseUrl(import.meta.env.VITE_API_URL, DEFAULT_API_BASE)
 const TOKEN_KEY = 'session_token'
 
 const url = (path: string): string => `${API_BASE}${path}`
