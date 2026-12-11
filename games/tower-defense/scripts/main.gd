@@ -17,8 +17,8 @@ const TOWER_DEFS := {
 		"role": "远程重炮",
 		"hotkey": "A",
 		"bullet_speed": 450.0,
-		"tower_color": Color(0.35, 0.62, 0.92, 1.0),
-		"bullet_color": Color(0.4, 0.82, 1.0, 1.0),
+		"tower_color": Color(0.22, 0.74, 0.97, 1.0),
+		"bullet_color": Color(0.22, 0.74, 0.97, 1.0),
 		"levels": [
 			{"cost": 50, "damage": 25.0, "attack_speed": 1.0, "attack_range": 200.0, "slow_factor": 0.0, "slow_duration": 0.0, "splash_radius": 0.0},
 			{"cost": 60, "damage": 42.0, "attack_speed": 1.15, "attack_range": 220.0, "slow_factor": 0.0, "slow_duration": 0.0, "splash_radius": 0.0},
@@ -30,8 +30,8 @@ const TOWER_DEFS := {
 		"role": "高频速射",
 		"hotkey": "S",
 		"bullet_speed": 580.0,
-		"tower_color": Color(0.98, 0.56, 0.28, 1.0),
-		"bullet_color": Color(1.0, 0.78, 0.24, 1.0),
+		"tower_color": Color(0.984, 0.749, 0.141, 1.0),
+		"bullet_color": Color(0.984, 0.749, 0.141, 1.0),
 		"levels": [
 			{"cost": 85, "damage": 18.0, "attack_speed": 2.2, "attack_range": 175.0, "slow_factor": 0.0, "slow_duration": 0.0, "splash_radius": 0.0},
 			{"cost": 85, "damage": 26.0, "attack_speed": 2.7, "attack_range": 190.0, "slow_factor": 0.0, "slow_duration": 0.0, "splash_radius": 0.0},
@@ -43,8 +43,8 @@ const TOWER_DEFS := {
 		"role": "战术控场",
 		"hotkey": "D",
 		"bullet_speed": 500.0,
-		"tower_color": Color(0.24, 0.82, 0.78, 1.0),
-		"bullet_color": Color(0.5, 0.95, 1.0, 1.0),
+		"tower_color": Color(0.655, 0.545, 0.980, 1.0),
+		"bullet_color": Color(0.404, 0.910, 0.976, 1.0),
 		"levels": [
 			{"cost": 75, "damage": 10.0, "attack_speed": 1.2, "attack_range": 185.0, "slow_factor": 0.35, "slow_duration": 2.0, "splash_radius": 0.0},
 			{"cost": 75, "damage": 18.0, "attack_speed": 1.35, "attack_range": 195.0, "slow_factor": 0.45, "slow_duration": 2.0, "splash_radius": 0.0},
@@ -54,16 +54,16 @@ const TOWER_DEFS := {
 }
 
 const WAVE_CONFIGS := [
-	{"wave": 1, "count": 8, "hp": 75.0, "speed": 95.0, "interval": 1.90, "reward": 12, "scale": 1.0, "color": Color(0.85, 0.28, 0.28, 1.0)},
-	{"wave": 2, "count": 10, "hp": 105.0, "speed": 100.0, "interval": 1.60, "reward": 13, "scale": 1.0, "color": Color(0.88, 0.32, 0.24, 1.0)},
-	{"wave": 3, "count": 12, "hp": 130.0, "speed": 110.0, "interval": 1.45, "reward": 14, "scale": 1.0, "color": Color(0.9, 0.38, 0.22, 1.0)},
-	{"wave": 4, "count": 14, "hp": 165.0, "speed": 115.0, "interval": 1.35, "reward": 15, "scale": 1.05, "color": Color(0.92, 0.3, 0.38, 1.0)},
-	{"wave": 5, "count": 12, "hp": 240.0, "speed": 90.0, "interval": 1.50, "reward": 20, "scale": 1.25, "color": Color(0.68, 0.24, 0.72, 1.0)},
-	{"wave": 6, "count": 18, "hp": 190.0, "speed": 130.0, "interval": 1.15, "reward": 16, "scale": 0.9, "color": Color(0.98, 0.62, 0.18, 1.0)},
-	{"wave": 7, "count": 18, "hp": 260.0, "speed": 120.0, "interval": 1.10, "reward": 18, "scale": 1.08, "color": Color(0.84, 0.22, 0.42, 1.0)},
-	{"wave": 8, "count": 20, "hp": 320.0, "speed": 125.0, "interval": 1.00, "reward": 20, "scale": 1.12, "color": Color(0.78, 0.18, 0.52, 1.0)},
-	{"wave": 9, "count": 22, "hp": 390.0, "speed": 130.0, "interval": 0.95, "reward": 22, "scale": 1.15, "color": Color(0.95, 0.2, 0.3, 1.0)},
-	{"wave": 10, "count": 14, "hp": 560.0, "speed": 110.0, "interval": 1.10, "reward": 30, "scale": 1.35, "color": Color(1.0, 0.78, 0.2, 1.0)}
+	{"wave": 1, "count": 8, "hp": 75.0, "speed": 95.0, "interval": 1.90, "reward": 12, "scale": 1.0, "color": Color(0.957, 0.247, 0.369, 1.0)},
+	{"wave": 2, "count": 10, "hp": 105.0, "speed": 100.0, "interval": 1.60, "reward": 13, "scale": 1.0, "color": Color(0.984, 0.380, 0.280, 1.0)},
+	{"wave": 3, "count": 12, "hp": 130.0, "speed": 110.0, "interval": 1.45, "reward": 14, "scale": 1.0, "color": Color(0.980, 0.455, 0.240, 1.0)},
+	{"wave": 4, "count": 14, "hp": 165.0, "speed": 115.0, "interval": 1.35, "reward": 15, "scale": 1.05, "color": Color(0.957, 0.280, 0.480, 1.0)},
+	{"wave": 5, "count": 12, "hp": 240.0, "speed": 90.0, "interval": 1.50, "reward": 20, "scale": 1.25, "color": Color(0.680, 0.320, 0.940, 1.0)},
+	{"wave": 6, "count": 18, "hp": 190.0, "speed": 130.0, "interval": 1.15, "reward": 16, "scale": 0.9, "color": Color(0.984, 0.700, 0.180, 1.0)},
+	{"wave": 7, "count": 18, "hp": 260.0, "speed": 120.0, "interval": 1.10, "reward": 18, "scale": 1.08, "color": Color(0.920, 0.260, 0.520, 1.0)},
+	{"wave": 8, "count": 20, "hp": 320.0, "speed": 125.0, "interval": 1.00, "reward": 20, "scale": 1.12, "color": Color(0.840, 0.240, 0.680, 1.0)},
+	{"wave": 9, "count": 22, "hp": 390.0, "speed": 130.0, "interval": 0.95, "reward": 22, "scale": 1.15, "color": Color(0.980, 0.220, 0.360, 1.0)},
+	{"wave": 10, "count": 14, "hp": 560.0, "speed": 110.0, "interval": 1.10, "reward": 30, "scale": 1.35, "color": Color(1.0, 0.780, 0.220, 1.0)}
 ]
 
 var money: int = INITIAL_MONEY
@@ -82,10 +82,18 @@ var is_fast_forward: bool = false
 
 var selected_tower_type: String = ""
 var selected_tower: Node2D = null
+var hovered_slot: Node = null
 
+var shake_timer: float = 0.0
+var shake_duration: float = 0.25
+var shake_amplitude: float = 4.0
+
+@onready var camera: Camera2D = $Camera2D
 @onready var spawn_point: Marker2D = $SpawnPoint
 @onready var end_point: Marker2D = $EndPoint
 @onready var path: Path2D = $Path2D
+@onready var path_fx: Node2D = get_node_or_null("PathFX")
+@onready var build_preview: Node2D = get_node_or_null("BuildPreview")
 @onready var ui = $UI
 @onready var tower_container: Node2D = $Towers
 @onready var tower_slots: Node2D = $TowerSlots
@@ -97,6 +105,10 @@ func _ready() -> void:
 	for slot in tower_slots.get_children():
 		if slot.has_signal("slot_clicked"):
 			slot.slot_clicked.connect(_on_slot_clicked)
+		if slot.has_signal("slot_hovered"):
+			slot.slot_hovered.connect(_on_slot_hovered)
+		if slot.has_signal("slot_unhovered"):
+			slot.slot_unhovered.connect(_on_slot_unhovered)
 
 	_refresh_hud()
 	ui.update_speed(is_fast_forward)
@@ -138,6 +150,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				deselect_tower()
 
 func _process(delta: float) -> void:
+	# Camera2D 衰减微震反馈（纯视觉 Juice）
+	if shake_timer > 0.0:
+		shake_timer = maxf(0.0, shake_timer - delta)
+		if camera:
+			if shake_timer <= 0.0:
+				camera.offset = Vector2.ZERO
+			else:
+				var falloff := shake_timer / maxf(shake_duration, 0.001)
+				var amp := shake_amplitude * falloff
+				camera.offset = Vector2(randf_range(-amp, amp), randf_range(-amp, amp))
+
 	if wave_state != WaveState.SPAWNING:
 		return
 
@@ -165,6 +188,11 @@ func get_tower_build_cost(tower_type: String) -> int:
 	if not TOWER_DEFS.has(tower_type):
 		return 0
 	return int(TOWER_DEFS[tower_type]["levels"][0]["cost"])
+
+func get_tower_build_range(tower_type: String) -> float:
+	if not TOWER_DEFS.has(tower_type):
+		return 200.0
+	return float(TOWER_DEFS[tower_type]["levels"][0]["attack_range"])
 
 func get_tower_next_level_cfg(tower: Node2D) -> Dictionary:
 	if not tower or not is_instance_valid(tower):
@@ -233,6 +261,11 @@ func _on_enemy_reached_end() -> void:
 
 	lives = maxi(0, lives - 1)
 	play_endpoint_hit_animation()
+	trigger_camera_shake(4.0, 0.25)
+	if path_fx and path_fx.has_method("trigger_core_hit"):
+		path_fx.trigger_core_hit()
+	if ui and ui.has_method("trigger_damage_flash"):
+		ui.trigger_damage_flash()
 	_refresh_hud()
 
 	if lives <= 0:
@@ -240,6 +273,11 @@ func _on_enemy_reached_end() -> void:
 		return
 
 	_check_wave_cleared()
+
+func trigger_camera_shake(amplitude: float = 4.0, duration: float = 0.25) -> void:
+	shake_amplitude = amplitude
+	shake_duration = duration
+	shake_timer = duration
 
 func _check_wave_cleared() -> void:
 	if wave_state != WaveState.ACTIVE or alive_enemies > 0:
@@ -261,6 +299,9 @@ func _trigger_game_over() -> void:
 		return
 	wave_state = WaveState.GAME_OVER
 	cancel_selection()
+	shake_timer = 0.0
+	if camera:
+		camera.offset = Vector2.ZERO
 	is_fast_forward = false
 	Engine.time_scale = 1.0
 	get_tree().paused = true
@@ -274,6 +315,9 @@ func _trigger_victory() -> void:
 		return
 	wave_state = WaveState.VICTORY
 	cancel_selection()
+	shake_timer = 0.0
+	if camera:
+		camera.offset = Vector2.ZERO
 	is_fast_forward = false
 	Engine.time_scale = 1.0
 	get_tree().paused = true
@@ -309,8 +353,8 @@ func play_endpoint_hit_animation() -> void:
 	var tween := create_tween()
 	tween.set_ease(Tween.EASE_OUT)
 	tween.set_trans(Tween.TRANS_ELASTIC)
-	tween.tween_property(end_point, "scale", Vector2(0.7, 0.7), 0.18)
-	tween.tween_property(end_point, "scale", Vector2(1.0, 1.0), 0.28)
+	tween.tween_property(end_point, "scale", Vector2(0.75, 0.75), 0.14)
+	tween.tween_property(end_point, "scale", Vector2(1.0, 1.0), 0.26)
 
 func _on_tower_button_pressed(tower_type: String) -> void:
 	if _is_terminal_state():
@@ -332,12 +376,14 @@ func _on_tower_button_pressed(tower_type: String) -> void:
 	selected_tower_type = tower_type
 	_set_slots_build_highlight(true)
 	ui.set_selected_build_type(selected_tower_type)
+	_update_build_preview()
 	ui.show_feedback("已选择%s（$%d），点击地图空位建造，右键/Esc 取消" % [tower_name, cost])
 
 func cancel_build_mode() -> void:
 	selected_tower_type = ""
 	_set_slots_build_highlight(false)
 	ui.set_selected_build_type("")
+	_update_build_preview()
 
 func deselect_tower() -> void:
 	if selected_tower and is_instance_valid(selected_tower):
@@ -353,6 +399,25 @@ func _set_slots_build_highlight(active: bool) -> void:
 	for slot in tower_slots.get_children():
 		if slot.has_method("set_build_highlight"):
 			slot.set_build_highlight(active)
+
+func _on_slot_hovered(slot) -> void:
+	hovered_slot = slot
+	_update_build_preview()
+
+func _on_slot_unhovered(slot) -> void:
+	if hovered_slot == slot:
+		hovered_slot = null
+		_update_build_preview()
+
+func _update_build_preview() -> void:
+	if not build_preview or not build_preview.has_method("set_preview"):
+		return
+	if selected_tower_type == "" or hovered_slot == null or not is_instance_valid(hovered_slot) or hovered_slot.occupied:
+		build_preview.set_preview(false)
+		return
+	var cost := get_tower_build_cost(selected_tower_type)
+	var atk_range := get_tower_build_range(selected_tower_type)
+	build_preview.set_preview(true, hovered_slot.position, atk_range, money >= cost, selected_tower_type)
 
 func _on_slot_clicked(slot) -> void:
 	if _is_terminal_state():
@@ -477,3 +542,4 @@ func _refresh_hud() -> void:
 	ui.update_wave_state(current_wave, MAX_WAVES, wave_state, get_remaining_wave_enemies())
 	ui.update_build_buttons(money, selected_tower_type, _is_terminal_state())
 	_refresh_tower_inspector()
+	_update_build_preview()

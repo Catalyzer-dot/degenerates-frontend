@@ -4,8 +4,10 @@ import { useIconStyle, type IconStyle } from '../icons/useIconStyle'
 import type { MiniGameId } from './shared'
 import styles from './GameCover.module.scss'
 
+export type GameCoverId = MiniGameId | 'godot-tower-defense'
+
 interface GameCoverProps {
-  gameId: MiniGameId
+  gameId: GameCoverId
   accent?: string
   className?: string
 }
@@ -1179,6 +1181,271 @@ const SokobanScene: React.FC<SceneProps> = ({ uid }) => (
   </>
 )
 
+/** 11. 塔防 · Godot 4.3 引擎版 — Heavy Obsidian Bastion & Energy Core */
+const GodotTowerScene: React.FC<SceneProps> = ({ uid }) => (
+  <>
+    <defs>
+      <radialGradient id={`${uid}-bg`} cx="48%" cy="46%" r="74%">
+        <stop offset="0%" stopColor="#13294b" stopOpacity="0.72" />
+        <stop offset="52%" stopColor="#0b1020" stopOpacity="0.96" />
+        <stop offset="100%" stopColor="#06080e" />
+      </radialGradient>
+      <radialGradient id={`${uid}-portal-glow`} cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#fb7185" stopOpacity="0.65" />
+        <stop offset="55%" stopColor="#f43f5e" stopOpacity="0.2" />
+        <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={`${uid}-core-glow`} cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#5eead4" stopOpacity="0.72" />
+        <stop offset="55%" stopColor="#2dd4bf" stopOpacity="0.22" />
+        <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id={`${uid}-rail-beam`} x1="0%" y1="100%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#e0f2fe" />
+        <stop offset="45%" stopColor="#38bdf8" />
+        <stop offset="100%" stopColor="#5e6ad2" stopOpacity="0.2" />
+      </linearGradient>
+      <linearGradient id={`${uid}-rapid-beam`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#fef3c7" />
+        <stop offset="55%" stopColor="#fbbf24" />
+        <stop offset="100%" stopColor="#f97316" stopOpacity="0.15" />
+      </linearGradient>
+      <linearGradient id={`${uid}-armor`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#1e293b" />
+        <stop offset="100%" stopColor="#0b1220" />
+      </linearGradient>
+    </defs>
+
+    {/* Deep Obsidian Space Backdrop */}
+    <rect width="320" height="180" fill={`url(#${uid}-bg)`} />
+
+    {/* Precision Tactical Coordinate Grid */}
+    <g stroke="rgba(56, 189, 248, 0.085)" strokeWidth="1">
+      {[32, 64, 96, 128, 160, 192, 224, 256, 288].map((x) => (
+        <line key={x} x1={x} y1="0" x2={x} y2="180" />
+      ))}
+      {[30, 60, 90, 120, 150].map((y) => (
+        <line key={y} x1="0" y1={y} x2="320" y2={y} />
+      ))}
+    </g>
+
+    {/* Dual-Layer Neon Indigo-Cyan Energy Track */}
+    <path
+      d="M28 50 H114 Q130 50 130 66 V118 Q130 134 146 134 H214 Q230 134 230 118 V86 Q230 70 246 70 H282"
+      fill="none"
+      stroke="rgba(56, 189, 248, 0.16)"
+      strokeWidth="34"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M28 50 H114 Q130 50 130 66 V118 Q130 134 146 134 H214 Q230 134 230 118 V86 Q230 70 246 70 H282"
+      fill="none"
+      stroke="#38bdf8"
+      strokeOpacity="0.58"
+      strokeWidth="26"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M28 50 H114 Q130 50 130 66 V118 Q130 134 146 134 H214 Q230 134 230 118 V86 Q230 70 246 70 H282"
+      fill="none"
+      stroke="#132635"
+      strokeWidth="22"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M28 50 H114 Q130 50 130 66 V118 Q130 134 146 134 H214 Q230 134 230 118 V86 Q230 70 246 70 H282"
+      fill="none"
+      stroke="rgba(125, 211, 252, 0.45)"
+      strokeWidth="1.6"
+      strokeDasharray="6 8"
+      strokeLinecap="round"
+    />
+
+    {/* Left: Dimensional Cyan-Crimson Spawn Portal */}
+    <circle cx="34" cy="50" r="28" fill={`url(#${uid}-portal-glow)`} />
+    <g transform="translate(34 50)">
+      <circle r="15" fill="#070b14" stroke="#fb7185" strokeWidth="2.2" strokeDasharray="11 5" />
+      <circle r="10.5" fill="none" stroke="#38bdf8" strokeWidth="1.8" strokeDasharray="8 6" />
+      <circle r="4.2" fill="#f0f9ff" />
+    </g>
+
+    {/* Right: Deep-Sea Cyan Base Energy Shield Core */}
+    <circle cx="280" cy="70" r="36" fill={`url(#${uid}-core-glow)`} />
+    <g transform="translate(280 70)">
+      <circle
+        r="24"
+        fill="none"
+        stroke="rgba(45, 212, 191, 0.35)"
+        strokeWidth="1.3"
+        strokeDasharray="4 4"
+      />
+      <polygon
+        points="0,-18 16,-9 16,9 0,18 -16,9 -16,-9"
+        fill="rgba(45, 212, 191, 0.16)"
+        stroke="#2dd4bf"
+        strokeWidth="2"
+      />
+      <polygon
+        points="0,-11 9.5,-5.5 9.5,5.5 0,11 -9.5,5.5 -9.5,-5.5"
+        fill="#0b1f2a"
+        stroke="#67e8f9"
+        strokeWidth="1.4"
+      />
+      <polygon points="0,-6.5 5.2,0 0,6.5 -5.2,0" fill="#a5f3fc" />
+    </g>
+
+    {/* Tactical Dashed Range Ring around Main Heavy Bastion */}
+    <circle
+      cx="180"
+      cy="86"
+      r="60"
+      fill="rgba(56, 189, 248, 0.05)"
+      stroke="rgba(56, 189, 248, 0.42)"
+      strokeWidth="1.2"
+      strokeDasharray="5 4"
+    />
+
+    {/* High-Energy Plasma & Amber Fire Lines */}
+    <line
+      x1="180"
+      y1="86"
+      x2="130"
+      y2="92"
+      stroke={`url(#${uid}-rail-beam)`}
+      strokeWidth="4.6"
+      strokeLinecap="round"
+    />
+    <line
+      x1="180"
+      y1="86"
+      x2="130"
+      y2="92"
+      stroke="#f0f9ff"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+    <line
+      x1="82"
+      y1="102"
+      x2="112"
+      y2="50"
+      stroke={`url(#${uid}-rapid-beam)`}
+      strokeWidth="2.6"
+      strokeLinecap="round"
+    />
+
+    {/* Hero Heavy Armored Railgun Bastion (Center) */}
+    <g transform="translate(180 86)">
+      <circle r="25" fill="none" stroke="rgba(56, 189, 248, 0.32)" strokeWidth="1.5" />
+      <polygon
+        points="-12,-20 12,-20 20,-12 20,12 12,20 -12,20 -20,12 -20,-12"
+        fill={`url(#${uid}-armor)`}
+        stroke="#38bdf8"
+        strokeWidth="2"
+      />
+      <polygon
+        points="-8,-14 8,-14 14,-8 14,8 8,14 -8,14 -14,8 -14,-8"
+        fill="#132238"
+        stroke="rgba(186, 230, 253, 0.4)"
+        strokeWidth="1"
+      />
+      {/* Heavy Railgun Barrel aimed left-slightly-down */}
+      <g transform="rotate(173)">
+        <rect
+          x="2"
+          y="-5"
+          width="24"
+          height="10"
+          rx="2"
+          fill="#1e3a5f"
+          stroke="#38bdf8"
+          strokeWidth="1.4"
+        />
+        <line x1="5" y1="0" x2="24" y2="0" stroke="#bae6fd" strokeWidth="2.2" />
+        <rect x="23" y="-6.2" width="3.5" height="12.4" rx="1" fill="#38bdf8" />
+        <circle cx="-1" cy="0" r="6" fill="#0f172a" stroke="#38bdf8" strokeWidth="1.6" />
+        <circle cx="-1" cy="0" r="3" fill="#e0f2fe" />
+      </g>
+    </g>
+
+    {/* Secondary Amber Rapid Autocannon Turret (Bottom-Left) */}
+    <g transform="translate(82 102)">
+      <polygon
+        points="0,-15 13,-7.5 13,7.5 0,15 -13,7.5 -13,-7.5"
+        fill="#1c1917"
+        stroke="#fbbf24"
+        strokeWidth="1.7"
+      />
+      <g transform="rotate(-60)">
+        <rect x="2" y="-4.5" width="16" height="3" rx="1" fill="#fbbf24" />
+        <rect x="2" y="1.5" width="16" height="3" rx="1" fill="#fbbf24" />
+        <circle cx="-1" cy="0" r="4.5" fill="#fef3c7" />
+      </g>
+    </g>
+
+    {/* Cryo-Violet Slow Prism Tower (Bottom-Right) */}
+    <g transform="translate(248 128)">
+      <polygon
+        points="0,-13 11.5,-6.5 11.5,6.5 0,13 -11.5,6.5 -11.5,-6.5"
+        fill="#151428"
+        stroke="#a78bfa"
+        strokeWidth="1.6"
+      />
+      <polygon points="0,-6.5 5.5,0 0,6.5 -5.5,0" fill="#67e8f9" />
+    </g>
+
+    {/* Enemy Squad: Heavy Hex Boss + Diamond Raider + Assault Drone */}
+    {/* Impact Burst on Heavy Boss */}
+    <g transform="translate(130 92)">
+      <circle r="16" fill="rgba(56, 189, 248, 0.24)" />
+      <polygon
+        points="0,-11 9.5,-5.5 9.5,5.5 0,11 -9.5,5.5 -9.5,-5.5"
+        fill="#f43f5e"
+        stroke="#fecdd3"
+        strokeWidth="1.6"
+      />
+      <circle cx="4" cy="0" r="4" fill="#ffffff" opacity="0.92" />
+    </g>
+    {/* Diamond Raider */}
+    <g transform="translate(112 50)">
+      <polygon points="10,0 0,-6 -9,0 0,6" fill="#fb923c" stroke="#fed7aa" strokeWidth="1.3" />
+    </g>
+    {/* Assault Drone */}
+    <g transform="translate(76 50)">
+      <polygon points="8,0 -6,-6 -3,0 -6,6" fill="#fb7185" stroke="#ffe4e6" strokeWidth="1.2" />
+    </g>
+
+    {/* Bottom-Right Holographic Godot Engine Emblem Strip */}
+    <g transform="translate(206 154)">
+      <rect
+        x="0"
+        y="0"
+        width="104"
+        height="18"
+        rx="5"
+        fill="rgba(8, 11, 20, 0.84)"
+        stroke="rgba(45, 212, 191, 0.45)"
+        strokeWidth="1"
+      />
+      <circle cx="10" cy="9" r="3" fill="#2dd4bf" />
+      <text
+        x="18"
+        y="12.2"
+        fill="#ccfbf1"
+        fontSize="8.2"
+        fontWeight="700"
+        fontFamily="monospace"
+        letterSpacing="0.5"
+      >
+        GODOT 4 · WEBGL2
+      </text>
+    </g>
+  </>
+)
+
 /** Subtle frame decoration linked to IconStyle (cyberpunk / pixel / anime) */
 const StyleFrameOverlay: React.FC<{ iconStyle: IconStyle; accent: string }> = ({
   iconStyle,
@@ -1240,11 +1507,12 @@ const StyleFrameOverlay: React.FC<{ iconStyle: IconStyle; accent: string }> = ({
   )
 }
 
-const SCENE_MAP: Record<MiniGameId, React.FC<SceneProps>> = {
+const SCENE_MAP: Record<GameCoverId, React.FC<SceneProps>> = {
   snake: SnakeScene,
   '2048': Game2048Scene,
   memory: MemoryScene,
   tower: TowerScene,
+  'godot-tower-defense': GodotTowerScene,
   breakout: BreakoutScene,
   flappy: FlappyScene,
   match3: Match3Scene,

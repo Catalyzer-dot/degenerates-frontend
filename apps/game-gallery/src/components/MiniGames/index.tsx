@@ -308,7 +308,7 @@ export const MiniGames: React.FC<MiniGamesProps> = ({
                 >
                   <div className={classNames(styles.coverWrap, styles.godotCoverWrap)}>
                     <GameCover
-                      gameId="tower"
+                      gameId="godot-tower-defense"
                       accent={GODOT_TOWER_DEFENSE_META.accent}
                       className={styles.coverArtwork}
                     />

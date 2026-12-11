@@ -8,6 +8,8 @@ import {
   RotateCw,
   Smartphone,
   Trophy,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import { resolveTowerDefenseUrl } from '../../utils/towerDefense'
 import {
@@ -43,6 +45,7 @@ function TowerDefensePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isMuted, setIsMuted] = useState(false)
   const [isPortraitNarrow, setIsPortraitNarrow] = useState(false)
   const [dismissPortraitHint, setDismissPortraitHint] = useState(false)
   const [bestScore, setBestScore] = useState<number | null>(() => readGodotTowerDefenseHighScore())
@@ -65,6 +68,16 @@ function TowerDefensePage() {
       frame.contentWindow?.focus()
     } catch {
       // Ignore cross-origin focus restrictions
+    }
+  }, [])
+
+  const postMuteToFrame = useCallback((muted: boolean) => {
+    const frame = iframeRef.current
+    if (!frame?.contentWindow) return
+    try {
+      frame.contentWindow.postMessage({ type: 'godot-td:mute', muted }, window.location.origin)
+    } catch {
+      // Ignore cross-origin postMessage restrictions
     }
   }, [])
 
@@ -120,7 +133,10 @@ function TowerDefensePage() {
           clearLoadTimer()
           setLoadState('ready')
           setErrorMessage(null)
-          window.requestAnimationFrame(focusGameFrame)
+          window.requestAnimationFrame(() => {
+            postMuteToFrame(isMuted)
+            focusGameFrame()
+          })
           break
         }
         case 'godot-td:error': {
@@ -150,7 +166,7 @@ function TowerDefensePage() {
 
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
-  }, [armLoadTimer, clearLoadTimer, focusGameFrame])
+  }, [armLoadTimer, clearLoadTimer, focusGameFrame, isMuted, postMuteToFrame])
 
   // 全屏状态同步
   useEffect(() => {
@@ -186,6 +202,15 @@ function TowerDefensePage() {
     setReloadKey((prev) => prev + 1)
   }
 
+  const handleToggleMute = () => {
+    setIsMuted((prev) => {
+      const next = !prev
+      postMuteToFrame(next)
+      return next
+    })
+    window.requestAnimationFrame(focusGameFrame)
+  }
+
   const handleToggleFullscreen = async () => {
     const el = containerRef.current
     if (!el) return
@@ -214,131 +239,176 @@ function TowerDefensePage() {
       data-fullscreen={isFullscreen ? 'true' : 'false'}
       onClick={focusGameFrame}
     >
-      <header className={styles.topBar}>
+      <header className={styles.topBar} onClick={(e) => e.stopPropagation()}>
         <div className={styles.topBarLeft}>
-          <button
-            type="button"
-            className={styles.backButton}
-            onClick={(e) => {
-              e.stopPropagation()
-              handleBack()
-            }}
-          >
-            <ArrowLeft size={18} />
+          <button type="button" className={styles.backButton} onClick={handleBack}>
+            <ArrowLeft size={15} />
             <span>返回游乐场</span>
           </button>
-          <span className={styles.titlePill}>塔防 · Godot 4.3</span>
+
+          <div className={styles.brandGroup}>
+            <span className={styles.brandTitle}>塔防</span>
+            <span className={styles.engineBadge}>
+              <span className={styles.engineDot} aria-hidden="true" />
+              Godot 4 · WebGL2
+            </span>
+          </div>
+        </div>
+
+        <div className={styles.hotkeyBar} aria-label="快捷键提示">
+          <span className={styles.hotkeyCapsule}>
+            <kbd className={styles.kbd}>A</kbd>
+            <kbd className={styles.kbd}>S</kbd>
+            <kbd className={styles.kbd}>D</kbd>
+            <span>建塔</span>
+          </span>
+          <span className={styles.hotkeyCapsule}>
+            <kbd className={styles.kbd}>Space</kbd>
+            <span>开波</span>
+          </span>
+          <span className={styles.hotkeyCapsule}>
+            <kbd className={styles.kbd}>F</kbd>
+            <span>倍速</span>
+          </span>
+          <span className={styles.hotkeyCapsule}>
+            <kbd className={styles.kbd}>Esc</kbd>
+            <span>取消</span>
+          </span>
         </div>
 
         <div className={styles.topBarRight}>
           {bestScore !== null && (
             <span className={styles.scorePill} title={`个人最高分：${bestScore}`}>
-              <Trophy size={14} />
+              <Trophy size={13} />
               <span>最高 {bestScore.toLocaleString()}</span>
             </span>
           )}
+
           <button
             type="button"
             className={styles.iconButton}
-            onClick={(e) => {
-              e.stopPropagation()
-              void handleToggleFullscreen()
-            }}
+            onClick={handleToggleMute}
+            aria-label={isMuted ? '取消静音' : '静音'}
+            aria-pressed={isMuted}
+            title={isMuted ? '取消静音' : '静音'}
+          >
+            {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            <span className={styles.btnText}>{isMuted ? '已静音' : '音效'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.iconButton}
+            onClick={() => void handleToggleFullscreen()}
             aria-label={isFullscreen ? '退出全屏' : '全屏游玩'}
+            aria-pressed={isFullscreen}
             title={isFullscreen ? '退出全屏' : '全屏游玩'}
           >
-            {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
             <span className={styles.btnText}>{isFullscreen ? '退出全屏' : '全屏'}</span>
           </button>
         </div>
       </header>
 
-      {isPortraitNarrow && !dismissPortraitHint && (
-        <div className={styles.portraitHint} role="status" onClick={(e) => e.stopPropagation()}>
-          <Smartphone size={16} />
-          <span>横屏游玩视野更佳，建议旋转设备并点击右上角全屏</span>
-          <button
-            type="button"
-            className={styles.portraitHintClose}
-            onClick={() => setDismissPortraitHint(true)}
-            aria-label="关闭横屏提示"
+      <div className={styles.stageWrap}>
+        {isPortraitNarrow && !dismissPortraitHint && (
+          <div className={styles.portraitHint} role="status" onClick={(e) => e.stopPropagation()}>
+            <Smartphone size={15} />
+            <span>横屏游玩视野更佳，建议旋转设备并点击右上角全屏</span>
+            <button
+              type="button"
+              className={styles.portraitHintClose}
+              onClick={() => setDismissPortraitHint(true)}
+              aria-label="关闭横屏提示"
+            >
+              知道了
+            </button>
+          </div>
+        )}
+
+        <iframe
+          key={reloadKey}
+          ref={iframeRef}
+          className={styles.gameFrame}
+          src={gameUrl}
+          title="Tower Defense (Godot 4.3)"
+          allow="fullscreen"
+          allowFullScreen
+          onLoad={focusGameFrame}
+          onError={() => {
+            clearLoadTimer()
+            setErrorMessage('无法加载游戏页面，请检查网络连接或稍后重试')
+            setLoadState('error')
+          }}
+        />
+
+        {loadState === 'loading' && (
+          <div
+            className={styles.overlay}
+            role="status"
+            aria-live="polite"
+            onClick={(e) => e.stopPropagation()}
           >
-            知道了
-          </button>
-        </div>
-      )}
-
-      <iframe
-        key={reloadKey}
-        ref={iframeRef}
-        className={styles.gameFrame}
-        src={gameUrl}
-        title="Tower Defense (Godot 4.3)"
-        allow="fullscreen"
-        allowFullScreen
-        onLoad={focusGameFrame}
-        onError={() => {
-          clearLoadTimer()
-          setErrorMessage('无法加载游戏页面，请检查网络连接或稍后重试')
-          setLoadState('error')
-        }}
-      />
-
-      {loadState === 'loading' && (
-        <div
-          className={styles.overlay}
-          role="status"
-          aria-live="polite"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className={styles.overlayCard}>
-            <div className={styles.overlayBadge}>Godot 4.3 · WebAssembly</div>
-            <h2 className={styles.overlayTitle}>正在加载塔防引擎…</h2>
-            <div className={styles.progressTrack} aria-hidden="true">
-              <div
-                className={
-                  progressPercent === null
-                    ? `${styles.progressFill} ${styles.progressIndeterminate}`
-                    : styles.progressFill
-                }
-                style={progressPercent !== null ? { width: `${progressPercent}%` } : undefined}
-              />
-            </div>
-            <p className={styles.overlayHint}>
-              {progressPercent !== null && progress
-                ? `已下载 ${progressPercent}%（${formatBytes(progress.loaded)} / ${formatBytes(progress.total)}）`
-                : '首次加载 WebAssembly 运行时可能需要数秒，请稍候…'}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {loadState === 'error' && (
-        <div className={styles.overlay} role="alert" onClick={(e) => e.stopPropagation()}>
-          <div className={styles.overlayCard}>
-            <div className={styles.errorIconWrap}>
-              <AlertTriangle size={28} />
-            </div>
-            <h2 className={styles.overlayTitle}>游戏加载遇到问题</h2>
-            <p className={styles.overlayErrorText}>
-              {errorMessage ?? '无法启动 Godot WebGL 引擎，请重试。'}
-            </p>
-            <div className={styles.errorActions}>
-              <button type="button" className={styles.primaryActionBtn} onClick={handleRetry}>
-                <RotateCw size={16} />
-                <span>重试加载</span>
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryActionBtn}
-                onClick={handleFallbackLiteTowerDefense}
-              >
-                <span>返回游乐场体验轻量塔防</span>
-              </button>
+            <div className={styles.overlayCard}>
+              <div className={styles.overlayBadge}>
+                <span className={styles.engineDot} aria-hidden="true" />
+                <span>GODOT 4.3 · WEBGL2</span>
+              </div>
+              <h2 className={styles.overlayTitle}>正在启动塔防战术引擎…</h2>
+              <div className={styles.progressHeader}>
+                <span className={styles.progressLabel}>
+                  {progressPercent !== null ? '加载 WebAssembly 资源包' : '初始化运行时环境'}
+                </span>
+                <span className={styles.progressPercent}>
+                  {progressPercent !== null ? `${progressPercent}%` : '…'}
+                </span>
+              </div>
+              <div className={styles.progressTrack} aria-hidden="true">
+                <div
+                  className={
+                    progressPercent === null
+                      ? `${styles.progressFill} ${styles.progressIndeterminate}`
+                      : styles.progressFill
+                  }
+                  style={progressPercent !== null ? { width: `${progressPercent}%` } : undefined}
+                />
+              </div>
+              <p className={styles.overlayHint}>
+                {progressPercent !== null && progress
+                  ? `已同步 ${formatBytes(progress.loaded)} / ${formatBytes(progress.total)}`
+                  : '首次加载 WebAssembly 引擎可能需要数秒，请稍候…'}
+              </p>
             </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {loadState === 'error' && (
+          <div className={styles.overlay} role="alert" onClick={(e) => e.stopPropagation()}>
+            <div className={styles.overlayCard}>
+              <div className={styles.errorIconWrap}>
+                <AlertTriangle size={26} />
+              </div>
+              <h2 className={styles.overlayTitle}>游戏加载遇到问题</h2>
+              <p className={styles.overlayErrorText}>
+                {errorMessage ?? '无法启动 Godot WebGL 引擎，请重试。'}
+              </p>
+              <div className={styles.errorActions}>
+                <button type="button" className={styles.primaryActionBtn} onClick={handleRetry}>
+                  <RotateCw size={15} />
+                  <span>重试加载</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryActionBtn}
+                  onClick={handleFallbackLiteTowerDefense}
+                >
+                  <span>返回游乐场体验轻量塔防</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
