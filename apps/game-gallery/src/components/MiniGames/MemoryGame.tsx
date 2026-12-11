@@ -25,6 +25,8 @@ import {
   type MemoryRecordsByDifficulty,
   type RecordUpdateResult,
 } from './memoryGameEngine'
+import { MemoryCardBackArt, MemoryCardEmblem, VictoryStarIcon } from './MemoryCardArt'
+import { getCardArtTheme } from './memoryCardTheme'
 import styles from './MemoryGame.module.scss'
 
 interface TimersBag {
@@ -60,13 +62,19 @@ const ARROW_TO_DIRECTION: Record<string, GridDirection> = {
   ArrowRight: 'right',
 }
 
+const DIFFICULTY_BASE_MAX_WIDTH: Record<MemoryDifficulty, string> = {
+  easy: '460px',
+  normal: '448px',
+  hard: '432px',
+}
+
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
 }
 
-export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [state, dispatch] = useReducer(memoryGameReducer, 'normal', createInitialMemoryState)
   const [records, setRecords] = useState<MemoryRecordsByDifficulty>(() => readMemoryRecords())
   const [displayElapsedSec, setDisplayElapsedSec] = useState(0)
@@ -415,9 +423,10 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       ? (state.finalScore?.totalScore ?? state.matchScore)
       : state.matchScore
 
-  const boardStyle = {
+  const stageStyle = {
     '--memory-cols': difficultyConfig.cols,
     '--memory-rows': difficultyConfig.rows,
+    '--memory-base-max': DIFFICULTY_BASE_MAX_WIDTH[state.difficulty],
   } as CSSProperties
 
   const hasNewRecord = Boolean(
@@ -431,7 +440,8 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentColor={gameMeta?.accent ?? '#8b5cf6'}
       accentRgb={gameMeta?.accentRgb ?? '139, 92, 246'}
       onClose={onClose}
-      maxWidth={state.difficulty === 'hard' ? 540 : 500}
+      maxWidth={560}
+      bodyClassName={styles.modalBody}
       hints={MODAL_HINTS}
       headerActions={
         <button
@@ -444,89 +454,100 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </button>
       }
     >
-      <div className={styles.container}>
-        <div className={styles.difficultyBar} role="group" aria-label="难度选择">
-          {MEMORY_DIFFICULTY_LIST.map((item) => {
-            const isActive = item.id === state.difficulty
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={classNames(styles.difficultyBtn, {
-                  [styles.difficultyBtnActive]: isActive,
-                })}
-                aria-pressed={isActive}
-                onClick={() => handleDifficultyChange(item.id)}
+      <div className={styles.gameContainer} style={stageStyle} data-difficulty={state.difficulty}>
+        <div className={styles.hudColumn}>
+          <div className={styles.difficultyBar} role="group" aria-label="难度选择">
+            {MEMORY_DIFFICULTY_LIST.map((item) => {
+              const isActive = item.id === state.difficulty
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={classNames(styles.difficultyBtn, {
+                    [styles.difficultyBtnActive]: isActive,
+                  })}
+                  aria-pressed={isActive}
+                  onClick={() => handleDifficultyChange(item.id)}
+                >
+                  <span className={styles.difficultyName}>{item.label}</span>
+                  <span className={styles.difficultyMeta}>{item.gridLabel}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className={styles.scoreBoard} aria-live="polite">
+            <div className={styles.hudItem}>
+              <span className={styles.hudLabel}>步数</span>
+              <span className={styles.hudValue}>{state.moves}</span>
+            </div>
+            <div className={styles.hudItem}>
+              <span className={styles.hudLabel}>配对</span>
+              <span className={styles.hudValue}>
+                {state.matchedPairs}/{difficultyConfig.pairs}
+              </span>
+            </div>
+            <div className={styles.hudItem}>
+              <span className={styles.hudLabel}>用时</span>
+              <span className={styles.hudValue}>{formatDuration(shownElapsedSec)}</span>
+            </div>
+            <div className={styles.hudItem}>
+              <span className={styles.hudLabel}>得分</span>
+              <span className={styles.hudValue}>{shownScore}</span>
+            </div>
+          </div>
+
+          <div className={styles.recordStrip}>
+            <div className={styles.recordContent}>
+              {currentBest ? (
+                <>
+                  <span className={styles.recordTitle}>{difficultyConfig.label}最佳</span>
+                  <span className={styles.recordStat}>{currentBest.bestScore} 分</span>
+                  <span className={styles.recordDivider} aria-hidden="true">
+                    ·
+                  </span>
+                  <span className={styles.recordStat}>{currentBest.bestMoves} 步</span>
+                  <span className={styles.recordDivider} aria-hidden="true">
+                    ·
+                  </span>
+                  <span className={styles.recordStat}>
+                    {formatDuration(currentBest.bestTimeSec)}
+                  </span>
+                  <span className={styles.recordDivider} aria-hidden="true">
+                    ·
+                  </span>
+                  <span
+                    className={styles.recordStars}
+                    aria-label={`最佳 ${currentBest.bestStars} 星`}
+                  >
+                    {'★'.repeat(currentBest.bestStars)}
+                    {'☆'.repeat(3 - currentBest.bestStars)}
+                  </span>
+                </>
+              ) : (
+                <span className={styles.recordEmpty}>
+                  {difficultyConfig.label}（{difficultyConfig.gridLabel}）· 三星目标 ≤{' '}
+                  {difficultyConfig.threeStarMaxMoves} 步
+                </span>
+              )}
+            </div>
+
+            {state.combo >= 2 && (
+              <span
+                key={state.combo}
+                className={styles.comboBadge}
+                aria-label={`${state.combo} 连击`}
               >
-                <span className={styles.difficultyName}>{item.label}</span>
-                <span className={styles.difficultyMeta}>{item.gridLabel}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        <div className={styles.hudBar} aria-live="polite">
-          <div className={styles.hudItem}>
-            <span className={styles.hudLabel}>步数</span>
-            <span className={styles.hudValue}>{state.moves}</span>
-          </div>
-          <div className={styles.hudItem}>
-            <span className={styles.hudLabel}>配对</span>
-            <span className={styles.hudValue}>
-              {state.matchedPairs}/{difficultyConfig.pairs}
-            </span>
-          </div>
-          <div className={styles.hudItem}>
-            <span className={styles.hudLabel}>用时</span>
-            <span className={styles.hudValue}>{formatDuration(shownElapsedSec)}</span>
-          </div>
-          <div className={styles.hudItem}>
-            <span className={styles.hudLabel}>
-              得分
-              {state.combo >= 2 && <span className={styles.comboTag}>×{state.combo} 连击</span>}
-            </span>
-            <span className={styles.hudValue}>{shownScore}</span>
+                COMBO ×{state.combo}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className={styles.recordStrip}>
-          {currentBest ? (
-            <>
-              <span className={styles.recordTitle}>{difficultyConfig.label}最佳</span>
-              <span className={styles.recordStat}>{currentBest.bestScore} 分</span>
-              <span className={styles.recordDivider} aria-hidden="true">
-                ·
-              </span>
-              <span className={styles.recordStat}>{currentBest.bestMoves} 步</span>
-              <span className={styles.recordDivider} aria-hidden="true">
-                ·
-              </span>
-              <span className={styles.recordStat}>{formatDuration(currentBest.bestTimeSec)}</span>
-              <span className={styles.recordDivider} aria-hidden="true">
-                ·
-              </span>
-              <span className={styles.recordStars} aria-label={`最佳 ${currentBest.bestStars} 星`}>
-                {'★'.repeat(currentBest.bestStars)}
-                {'☆'.repeat(3 - currentBest.bestStars)}
-              </span>
-            </>
-          ) : (
-            <span className={styles.recordEmpty}>
-              {difficultyConfig.label}（{difficultyConfig.gridLabel}）· 三星目标 ≤{' '}
-              {difficultyConfig.threeStarMaxMoves} 步
-            </span>
-          )}
-        </div>
-
-        <div
-          className={classNames(styles.boardWrapper, {
-            [styles.boardWrapperHard]: state.difficulty === 'hard',
-          })}
-        >
+        <div className={styles.boardWrapper}>
           <div
             ref={boardRef}
             className={styles.board}
-            style={boardStyle}
             role="grid"
             aria-label={`记忆翻牌棋盘，${difficultyConfig.label}难度 ${difficultyConfig.cols} 列 ${difficultyConfig.rows} 行`}
           >
@@ -534,8 +555,14 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               const row = Math.floor(index / difficultyConfig.cols) + 1
               const col = (index % difficultyConfig.cols) + 1
               const isFaceUp = card.isFlipped || card.isMatched
+              const isMatching = state.phase === 'resolving_match' && selectedSet.has(card.id)
               const isMismatching = state.phase === 'resolving_mismatch' && selectedSet.has(card.id)
               const shouldMountSymbol = isFaceUp || closingSet.has(card.id)
+              const artTheme = getCardArtTheme(card.symbol)
+
+              const cardFrontStyle = {
+                '--card-accent-rgb': artTheme.accentRgb,
+              } as CSSProperties
 
               const ariaLabel = !isFaceUp
                 ? `第 ${row} 行第 ${col} 列卡牌，未翻开`
@@ -550,8 +577,19 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     cardRefs.current[index] = el
                   }}
                   type="button"
+                  data-card-id={card.id}
+                  data-card-state={
+                    card.isMatched
+                      ? 'matched'
+                      : isMismatching
+                        ? 'mismatch'
+                        : isFaceUp
+                          ? 'flipped'
+                          : 'hidden'
+                  }
                   className={classNames(styles.card, {
                     [styles.flipped]: isFaceUp,
+                    [styles.matching]: isMatching,
                     [styles.matched]: card.isMatched,
                     [styles.mismatch]: isMismatching,
                   })}
@@ -565,13 +603,23 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   onKeyDown={(e) => handleCardKeyDown(e, index)}
                 >
                   <span className={styles.cardInner}>
-                    <span className={styles.cardFront} aria-hidden={isFaceUp}>
-                      ?
+                    <span className={styles.cardBackFace} aria-hidden={isFaceUp}>
+                      <span className={styles.cardBackSurface}>
+                        <MemoryCardBackArt className={styles.cardBackArt} />
+                      </span>
                     </span>
-                    <span className={styles.cardBack} aria-hidden={!isFaceUp}>
-                      {shouldMountSymbol ? (
-                        <span className={styles.cardSymbol}>{card.symbol}</span>
-                      ) : null}
+
+                    <span className={styles.cardFrontFace} aria-hidden={!isFaceUp}>
+                      <span className={styles.cardFrontBody} style={cardFrontStyle}>
+                        <span className={styles.cardSheen} aria-hidden="true" />
+                        {card.isMatched && <span className={styles.matchRing} aria-hidden="true" />}
+                        {shouldMountSymbol ? (
+                          <MemoryCardEmblem symbol={card.symbol} className={styles.cardEmblem} />
+                        ) : null}
+                        {card.isMatched && (
+                          <span className={styles.matchedPip} aria-hidden="true" />
+                        )}
+                      </span>
                     </span>
                   </span>
                 </button>
@@ -581,32 +629,41 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
           {state.phase === 'won' && state.finalScore && (
             <div
-              className={styles.winOverlay}
+              className={styles.messageOverlay}
               role="region"
               aria-label="通关结算"
               aria-live="assertive"
             >
               <div className={styles.winCard}>
+                {hasNewRecord && <span className={styles.newRecordCorner}>新纪录</span>}
+
                 <div className={styles.winHeader}>
+                  <span className={styles.winEyebrow}>ARCANE CLEAR</span>
                   <h3 className={styles.winTitle}>恭喜通关！</h3>
-                  {hasNewRecord && <span className={styles.newRecordBadge}>新纪录</span>}
                 </div>
 
                 <div
                   className={styles.starRow}
                   aria-label={`获得 ${state.finalScore.stars} 星评价`}
                 >
-                  {[1, 2, 3].map((starIndex) => (
-                    <span
-                      key={starIndex}
-                      className={classNames(styles.star, {
-                        [styles.starFilled]: starIndex <= state.finalScore!.stars,
-                      })}
-                      aria-hidden="true"
-                    >
-                      ★
-                    </span>
-                  ))}
+                  {[1, 2, 3].map((starIndex) => {
+                    const isFilled = starIndex <= state.finalScore!.stars
+                    const starStyle = {
+                      '--star-delay': `${110 + (starIndex - 1) * 135}ms`,
+                    } as CSSProperties
+                    return (
+                      <span
+                        key={starIndex}
+                        style={starStyle}
+                        className={classNames(styles.starSlot, {
+                          [styles.starSlotFilled]: isFilled,
+                        })}
+                        aria-hidden="true"
+                      >
+                        <VictoryStarIcon filled={isFilled} className={styles.starIcon} />
+                      </span>
+                    )
+                  })}
                 </div>
 
                 <div className={styles.totalScoreRow}>
@@ -665,3 +722,5 @@ export const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     </GameModal>
   )
 }
+
+export { MemoryGame }
