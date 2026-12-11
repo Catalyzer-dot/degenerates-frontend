@@ -1,3 +1,5 @@
+import nrouterRelease from './nrouterRelease.json' with { type: 'json' }
+
 export type NetworkToolIconKind = 'router' | 'network'
 
 export interface NetworkToolDownload {
@@ -54,7 +56,7 @@ export const NETWORK_TOOLS_SECTION: NetworkToolsSectionMeta = {
   accent: '#38bdf8',
 }
 
-export const NROUTER_LATEST_VERSION = 'v0.1.2-merlin'
+export const NROUTER_LATEST_VERSION = nrouterRelease.latestVersion
 
 const NROUTER_REPO_URL = 'https://github.com/echo-valley/merlin-anyconnect-router'
 const NROUTER_LATEST_DOWNLOAD_BASE = `${NROUTER_REPO_URL}/releases/latest/download`
@@ -81,7 +83,8 @@ export const networkTools: readonly NetworkTool[] = [
       },
       {
         label: '极简控制台',
-        detail: '极简黑白 Web 界面，右上角 AnyConnect 弹窗登录配置，零外部依赖离线秒开',
+        detail:
+          '极简黑白离线界面，默认直连模式，右上角 AnyConnect 登录门禁与按登录态显隐，统一自定义下拉框及前后端输入格式校验',
       },
     ],
     environmentTags: ['Asuswrt-Merlin ARM64', 'RT-AX86U'],
@@ -92,7 +95,7 @@ export const networkTools: readonly NetworkTool[] = [
         label: 'KoolCenter 安装包',
         filename: 'nrouter_koolcenter_arm64.tar.gz',
         href: `${NROUTER_LATEST_DOWNLOAD_BASE}/nrouter_koolcenter_arm64.tar.gz`,
-        size: '3.20 MB',
+        size: nrouterRelease.koolcenterSize,
         recommended: true,
       },
       {
@@ -100,7 +103,7 @@ export const networkTools: readonly NetworkTool[] = [
         label: '通用梅林安装包',
         filename: 'nrouter-merlin-arm64.tar.gz',
         href: `${NROUTER_LATEST_DOWNLOAD_BASE}/nrouter-merlin-arm64.tar.gz`,
-        size: '3.19 MB',
+        size: nrouterRelease.merlinSize,
       },
     ],
     repoLinks: [

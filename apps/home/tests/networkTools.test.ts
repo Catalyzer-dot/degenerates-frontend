@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import nrouterRelease from '../src/data/nrouterRelease.json' with { type: 'json' }
 import {
   NETWORK_TOOLS_SECTION,
   NROUTER_LATEST_VERSION,
@@ -86,13 +87,20 @@ test('every network tool uses permanent latest GitHub release download links and
   }
 })
 
+const NROUTER_VERSION_RE = /^v\d+\.\d+\.\d+-merlin$/
+const PACKAGE_SIZE_MB_RE = /^\d+\.\d{2} MB$/
+
 test('NRouter entry exposes concise download packages and GitHub documentation/releases links', () => {
   const nrouter = networkTools.find((tool) => tool.id === 'nrouter')
   assert.ok(nrouter, 'expected NRouter entry in networkTools')
   assert.equal(nrouter.name, 'NRouter')
   assert.equal(nrouter.repoSlug, 'merlin-anyconnect-router')
-  assert.equal(NROUTER_LATEST_VERSION, 'v0.1.2-merlin')
+  assert.equal(NROUTER_LATEST_VERSION, nrouterRelease.latestVersion)
+  assert.match(NROUTER_LATEST_VERSION, NROUTER_VERSION_RE)
   assert.equal(nrouter.latestVersion, NROUTER_LATEST_VERSION)
+  assert.match(nrouterRelease.koolcenterSize, PACKAGE_SIZE_MB_RE)
+  assert.match(nrouterRelease.merlinSize, PACKAGE_SIZE_MB_RE)
+  assert.match(nrouterRelease.binarySize, PACKAGE_SIZE_MB_RE)
 
   const highlightText = [
     nrouter.summary,
@@ -104,6 +112,10 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
   assert.ok(highlightText.includes('AnyConnect'))
   assert.ok(highlightText.includes('Clash YAML'))
   assert.ok(highlightText.includes('极简黑白'))
+  assert.ok(highlightText.includes('默认直连模式'))
+  assert.ok(highlightText.includes('登录门禁'))
+  assert.ok(highlightText.includes('自定义下拉框'))
+  assert.ok(highlightText.includes('前后端输入格式校验'))
   assert.equal(highlightText.includes('完全跳过 AnyConnect'), false)
 
   const downloadHrefs = new Map(nrouter.downloads.map((d) => [d.filename, d]))
@@ -111,13 +123,16 @@ test('NRouter entry exposes concise download packages and GitHub documentation/r
     downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.href,
     'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nrouter_koolcenter_arm64.tar.gz'
   )
-  assert.equal(downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.size, '3.20 MB')
+  assert.equal(
+    downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.size,
+    nrouterRelease.koolcenterSize
+  )
   assert.equal(downloadHrefs.get('nrouter_koolcenter_arm64.tar.gz')?.recommended, true)
   assert.equal(
     downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.href,
     'https://github.com/echo-valley/merlin-anyconnect-router/releases/latest/download/nrouter-merlin-arm64.tar.gz'
   )
-  assert.equal(downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.size, '3.19 MB')
+  assert.equal(downloadHrefs.get('nrouter-merlin-arm64.tar.gz')?.size, nrouterRelease.merlinSize)
 
   const repoHrefs = new Set(nrouter.repoLinks.map((link) => link.href))
   assert.ok(repoHrefs.has('https://github.com/echo-valley/merlin-anyconnect-router'))
@@ -136,7 +151,7 @@ test('isLatestReleaseDownloadUrl validates GitHub permanent download links stric
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
-      'https://github.com/echo-valley/merlin-anyconnect-router/releases/download/v0.1.2-merlin/SHA256SUMS'
+      `https://github.com/echo-valley/merlin-anyconnect-router/releases/download/${NROUTER_LATEST_VERSION}/SHA256SUMS`
     ),
     false
   )

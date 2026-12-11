@@ -1,0 +1,173 @@
+name: Sync NRouter Release
+
+on:
+  repository_dispatch:
+    types: [nrouter-released]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'NRouter Release 版本号（例如 v0.1.3-merlin）'
+        required: true
+        type: string
+      koolcenter_size:
+        description: 'KoolCenter 安装包大小（可选，例如 3.22 MB）'
+        required: false
+        default: ''
+        type: string
+      merlin_size:
+        description: '通用梅林安装包大小（可选，例如 3.20 MB）'
+        required: false
+        default: ''
+        type: string
+      binary_size:
+        description: '裸二进制大小（可选，例如 3.19 MB）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-nrouter-release
+  cancel-in-progress: false
+
+jobs:
+  update-version:
+    name: Update NRouter Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      updated: ${{ steps.commit.outputs.updated }}
+      commit_sha: ${{ steps.commit.outputs.commit_sha }}
+      version: ${{ steps.apply.outputs.version }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Validate payload and update nrouterRelease.json
+        id: apply
+        env:
+          INPUT_VERSION: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.version || inputs.version }}
+          INPUT_KOOLCENTER_SIZE: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.koolcenter_size || inputs.koolcenter_size }}
+          INPUT_MERLIN_SIZE: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.merlin_size || inputs.merlin_size }}
+          INPUT_BINARY_SIZE: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.binary_size || inputs.binary_size }}
+        run: |
+          node <<'EOF'
+          const fs = require('node:fs')
+          const path = require('node:path')
+
+          const VERSION_RE = /^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/
+          const SIZE_RE = /^[0-9]+(\.[0-9]+)? [KMG]B$/
+
+          const version = (process.env.INPUT_VERSION ?? '').trim()
+          const koolcenterSize = (process.env.INPUT_KOOLCENTER_SIZE ?? '').trim()
+          const merlinSize = (process.env.INPUT_MERLIN_SIZE ?? '').trim()
+          const binarySize = (process.env.INPUT_BINARY_SIZE ?? '').trim()
+
+          if (!VERSION_RE.test(version)) {
+            console.error(`Invalid version "${version}": must match ${VERSION_RE}`)
+            process.exit(1)
+          }
+
+          for (const [label, value] of [
+            ['koolcenter_size', koolcenterSize],
+            ['merlin_size', merlinSize],
+            ['binary_size', binarySize],
+          ]) {
+            if (value !== '' && !SIZE_RE.test(value)) {
+              console.error(`Invalid ${label} "${value}": must match ${SIZE_RE}`)
+              process.exit(1)
+            }
+          }
+
+          const targetPath = path.resolve('apps/home/src/data/nrouterRelease.json')
+          const rawCurrent = fs.readFileSync(targetPath, 'utf8')
+          const current = JSON.parse(rawCurrent)
+
+          const next = {
+            latestVersion: version,
+            koolcenterSize: koolcenterSize || current.koolcenterSize,
+            merlinSize: merlinSize || current.merlinSize,
+            binarySize: binarySize || current.binarySize,
+          }
+
+          const nextContent = `${JSON.stringify(next, null, 2)}\n`
+          const outputPath = process.env.GITHUB_OUTPUT
+
+          if (nextContent === rawCurrent) {
+            console.log(`nrouterRelease.json is already up to date (${version}); nothing to commit.`)
+            if (outputPath) {
+              fs.appendFileSync(outputPath, `changed=false\nversion=${version}\n`)
+            }
+            process.exit(0)
+          }
+
+          const tmpPath = `${targetPath}.tmp.${process.pid}`
+          fs.writeFileSync(tmpPath, nextContent, 'utf8')
+          fs.renameSync(tmpPath, targetPath)
+
+          console.log(`Updated nrouterRelease.json:\n${nextContent}`)
+          if (outputPath) {
+            fs.appendFileSync(outputPath, `changed=true\nversion=${version}\n`)
+          }
+          EOF
+
+      - name: Install dependencies
+        if: steps.apply.outputs.changed == 'true'
+        run: npm ci
+        env:
+          CI: true
+
+      - name: Verify apps/home (lint, typecheck, build, unit tests)
+        if: steps.apply.outputs.changed == 'true'
+        env:
+          TZ: UTC
+        run: |
+          npm run lint -w apps/home
+          npm run type-check -w apps/home
+          npm run build -w apps/home
+          node --test apps/home/tests/networkTools.test.ts
+
+      - name: Commit and push updated release metadata
+        id: commit
+        env:
+          CHANGED: ${{ steps.apply.outputs.changed }}
+          VERSION: ${{ steps.apply.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "${CHANGED}" != "true" ] || git diff --quiet -- apps/home/src/data/nrouterRelease.json; then
+            echo "No changes to apps/home/src/data/nrouterRelease.json; skipping commit and deploy."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add apps/home/src/data/nrouterRelease.json
+          git commit --no-verify -m "chore(home): sync NRouter release to ${VERSION}"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+          commit_sha="$(git rev-parse HEAD)"
+          echo "Pushed ${commit_sha} to main."
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=${commit_sha}" >> "$GITHUB_OUTPUT"
+
+  deploy-home:
+    name: Deploy Updated Home to Linux Server
+    needs: update-version
+    if: needs.update-version.outputs.updated == 'true'
+    uses: ./.github/workflows/deploy-linux.yml
+    with:
+      force_home: true
+      ref: ${{ needs.update-version.outputs.commit_sha }}
+    secrets: inherit
