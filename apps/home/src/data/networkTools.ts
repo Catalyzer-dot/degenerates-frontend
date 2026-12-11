@@ -47,24 +47,31 @@ export interface NetworkTool {
 export interface NetworkToolsSectionMeta {
   readonly eyebrow: string
   readonly title: string
+  readonly cardDescription: string
   readonly subtitle: string
+  readonly accent: string
 }
 
 export const NETWORK_TOOLS_SECTION: NetworkToolsSectionMeta = {
   eyebrow: 'NETWORK TOOLS',
   title: '网络工具专区',
+  cardDescription: '路由器透明网关与局域网网络工具合集及固件下载。',
   subtitle: '自研路由与局域网网络工具合集，下载直链自动同步最新稳定版本。',
+  accent: '#38bdf8',
 }
+
+export const NROUTER_LATEST_VERSION = 'v0.1.1-merlin'
 
 const NROUTER_REPO_URL = 'https://github.com/YBoomer/merlin-anyconnect-router'
 const NROUTER_LATEST_DOWNLOAD_BASE = `${NROUTER_REPO_URL}/releases/latest/download`
+const LATEST_RELEASE_DOWNLOAD_PATH_RE = /^\/[^/]+\/[^/]+\/releases\/latest\/download\/[^/]+$/
 
 export const networkTools: readonly NetworkTool[] = [
   {
     id: 'nrouter',
     name: 'NRouter',
     repoSlug: 'merlin-anyconnect-router',
-    latestVersion: 'v0.1.1-merlin',
+    latestVersion: NROUTER_LATEST_VERSION,
     accent: '#38bdf8',
     summary:
       '面向华硕梅林 ARM64 路由器（如 RT-AX86U）的轻量化单二进制全屋透明代理与智能分流网关插件，内嵌 AnyConnect SSL VPN 引擎、订阅代理内核与局域网 :9090 Web 控制台，无需额外安装其他代理依赖。',
@@ -74,7 +81,8 @@ export const networkTools: readonly NetworkTool[] = [
       'Go 单二进制 (~3.2 MB)',
       'Web 控制台 :9090',
     ],
-    privateRepoNotice: '仓库为 GitHub Private，下载安装包或查看源码需登录已授权的 GitHub 账号。',
+    privateRepoNotice:
+      '仓库为 GitHub Private，下载或查看源码需登录已授权的 GitHub 账号，未登录或无权限时将显示 404。',
     highlights: [
       {
         title: '三档模式一键热切换',
@@ -141,7 +149,7 @@ export const networkTools: readonly NetworkTool[] = [
         id: 'github-releases',
         label: '全部版本 / Release Notes',
         href: `${NROUTER_REPO_URL}/releases`,
-        badge: 'v0.1.1-merlin',
+        badge: `latest · ${NROUTER_LATEST_VERSION}`,
       },
     ],
   },
@@ -153,7 +161,7 @@ export function isLatestReleaseDownloadUrl(url: string): boolean {
     return (
       parsed.protocol === 'https:' &&
       parsed.hostname === 'github.com' &&
-      parsed.pathname.includes('/releases/latest/download/')
+      LATEST_RELEASE_DOWNLOAD_PATH_RE.test(parsed.pathname)
     )
   } catch {
     return false

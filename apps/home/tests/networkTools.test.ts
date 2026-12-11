@@ -2,13 +2,25 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   NETWORK_TOOLS_SECTION,
+  NROUTER_LATEST_VERSION,
   collectToolExternalUrls,
   isLatestReleaseDownloadUrl,
   networkTools,
 } from '../src/data/networkTools.ts'
+import {
+  HOME_PATH,
+  NETWORK_TOOLS_PATH,
+  normalizePathname,
+  resolveHomeRoute,
+  shouldInterceptNavigation,
+} from '../src/routes.ts'
+
+const RFC1918_IPV4_RE =
+  /\b(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})\b/
 
 test('network tools section has required metadata and at least one tool', () => {
   assert.equal(NETWORK_TOOLS_SECTION.title, '网络工具专区')
+  assert.ok(NETWORK_TOOLS_SECTION.cardDescription.length > 0)
   assert.ok(NETWORK_TOOLS_SECTION.subtitle.length > 0)
   assert.ok(networkTools.length >= 1)
 })
@@ -22,12 +34,18 @@ test('every network tool uses permanent latest GitHub release download links and
     assert.ok(tool.environmentTags.length > 0)
     assert.ok(tool.highlights.length > 0)
     assert.ok(tool.privateRepoNotice.includes('GitHub Private'))
+    assert.ok(tool.privateRepoNotice.includes('404'))
 
     for (const download of tool.downloads) {
       assert.equal(
         isLatestReleaseDownloadUrl(download.href),
         true,
         `expected permanent latest download URL for ${download.id}: ${download.href}`
+      )
+      assert.equal(
+        download.href.endsWith(`/${download.filename}`),
+        true,
+        `expected download URL to end with /${download.filename}: ${download.href}`
       )
     }
 
@@ -48,14 +66,21 @@ test('every network tool uses permanent latest GitHub release download links and
       ...tool.environmentTags,
       ...tool.highlights.flatMap((h) => [h.title, h.detail]),
       tool.quickInstall.prefix,
+      tool.quickInstall.packageName,
       tool.quickInstall.middle,
+      tool.quickInstall.consoleUrl,
       tool.quickInstall.suffix,
-      ...tool.downloads.flatMap((d) => [d.label, d.description]),
+      ...tool.downloads.flatMap((d) => [d.label, d.filename, d.description]),
     ].join(' ')
 
     for (const term of disallowedTerms) {
       assert.equal(combinedCopy.includes(term), false, `disallowed term "${term}" found in copy`)
     }
+    assert.equal(
+      RFC1918_IPV4_RE.test(combinedCopy),
+      false,
+      'RFC1918 private IP address must not appear in public copy'
+    )
   }
 })
 
@@ -64,7 +89,7 @@ test('NRouter entry exposes all required download packages and repository links'
   assert.ok(nrouter, 'expected NRouter entry in networkTools')
   assert.equal(nrouter.name, 'NRouter')
   assert.equal(nrouter.repoSlug, 'merlin-anyconnect-router')
-  assert.equal(nrouter.latestVersion, 'v0.1.1-merlin')
+  assert.equal(nrouter.latestVersion, NROUTER_LATEST_VERSION)
 
   const downloadHrefs = new Map(nrouter.downloads.map((d) => [d.filename, d]))
   assert.equal(
@@ -88,6 +113,9 @@ test('NRouter entry exposes all required download packages and repository links'
   const repoHrefs = new Set(nrouter.repoLinks.map((link) => link.href))
   assert.ok(repoHrefs.has('https://github.com/YBoomer/merlin-anyconnect-router'))
   assert.ok(repoHrefs.has('https://github.com/YBoomer/merlin-anyconnect-router/releases'))
+
+  const releasesLink = nrouter.repoLinks.find((link) => link.id === 'github-releases')
+  assert.ok(releasesLink?.badge?.includes(NROUTER_LATEST_VERSION))
 })
 
 test('isLatestReleaseDownloadUrl validates GitHub permanent download links strictly', () => {
@@ -105,9 +133,66 @@ test('isLatestReleaseDownloadUrl validates GitHub permanent download links stric
   )
   assert.equal(
     isLatestReleaseDownloadUrl(
+      'https://github.com/extra/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+    ),
+    false
+  )
+  assert.equal(
+    isLatestReleaseDownloadUrl(
+      'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/nested/SHA256SUMS'
+    ),
+    false
+  )
+  assert.equal(
+    isLatestReleaseDownloadUrl(
+      'https://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/'
+    ),
+    false
+  )
+  assert.equal(
+    isLatestReleaseDownloadUrl(
       'http://github.com/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
     ),
     false
   )
+  assert.equal(
+    isLatestReleaseDownloadUrl(
+      'https://example.com/YBoomer/merlin-anyconnect-router/releases/latest/download/SHA256SUMS'
+    ),
+    false
+  )
   assert.equal(isLatestReleaseDownloadUrl('not-a-url'), false)
+})
+
+test('home and subpage route resolution handles trailing slashes, queries, and fallback', () => {
+  assert.equal(normalizePathname('/'), HOME_PATH)
+  assert.equal(normalizePathname(''), HOME_PATH)
+  assert.equal(normalizePathname('/network-tools'), NETWORK_TOOLS_PATH)
+  assert.equal(normalizePathname('/network-tools/'), NETWORK_TOOLS_PATH)
+  assert.equal(normalizePathname('/network-tools///?ref=home#top'), NETWORK_TOOLS_PATH)
+
+  assert.equal(resolveHomeRoute('/'), 'home')
+  assert.equal(resolveHomeRoute('/network-tools'), 'network-tools')
+  assert.equal(resolveHomeRoute('/network-tools/'), 'network-tools')
+  assert.equal(resolveHomeRoute('/network-tools?tab=downloads'), 'network-tools')
+  assert.equal(resolveHomeRoute('/unknown-path'), 'home')
+})
+
+test('shouldInterceptNavigation only intercepts plain unmodified left clicks', () => {
+  const baseEvent = {
+    button: 0,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    defaultPrevented: false,
+  }
+
+  assert.equal(shouldInterceptNavigation(baseEvent), true)
+  assert.equal(shouldInterceptNavigation({ ...baseEvent, metaKey: true }), false)
+  assert.equal(shouldInterceptNavigation({ ...baseEvent, ctrlKey: true }), false)
+  assert.equal(shouldInterceptNavigation({ ...baseEvent, shiftKey: true }), false)
+  assert.equal(shouldInterceptNavigation({ ...baseEvent, altKey: true }), false)
+  assert.equal(shouldInterceptNavigation({ ...baseEvent, button: 1 }), false)
+  assert.equal(shouldInterceptNavigation({ ...baseEvent, defaultPrevented: true }), false)
 })

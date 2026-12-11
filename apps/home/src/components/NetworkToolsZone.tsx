@@ -1,10 +1,28 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 import {
   NETWORK_TOOLS_SECTION,
   networkTools,
   type NetworkTool,
   type NetworkToolDownload,
 } from '../data/networkTools'
+import { HOME_PATH } from '../routes'
+
+function BackArrowIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
+    </svg>
+  )
+}
 
 function RouterIcon() {
   return (
@@ -167,17 +185,17 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
           </div>
           <div className="tool-title-block">
             <div className="tool-title-row">
-              <h3>{tool.name}</h3>
+              <h2>{tool.name}</h2>
               <code className="tool-repo-slug">{tool.repoSlug}</code>
-              <span className="tool-version-badge">{tool.latestVersion}</span>
+              <span className="tool-version-badge">latest · {tool.latestVersion}</span>
             </div>
-            <div className="tool-env-tags" aria-label="适用环境">
+            <ul className="tool-env-tags" aria-label="适用环境">
               {tool.environmentTags.map((tag) => (
-                <span key={tag} className="tool-env-tag">
+                <li key={tag} className="tool-env-tag">
                   {tag}
-                </span>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </div>
       </div>
@@ -210,12 +228,13 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
 
       <div className="tool-downloads-section">
         <div className="tool-downloads-header">
-          <h4>安装包与二进制下载</h4>
-          <span className="tool-private-notice">
-            <LockIcon />
-            <span>{tool.privateRepoNotice}</span>
-          </span>
+          <h3>安装包与二进制下载</h3>
         </div>
+
+        <p className="tool-private-notice">
+          <LockIcon />
+          <span>{tool.privateRepoNotice}</span>
+        </p>
 
         {recommendedDownloads.length > 0 && (
           <div className="tool-downloads-primary">
@@ -265,18 +284,30 @@ function NetworkToolCard({ tool }: NetworkToolCardProps) {
   )
 }
 
-export function NetworkToolsZone() {
+export interface NetworkToolsZoneProps {
+  onNavigateHome?: (event: MouseEvent<HTMLAnchorElement>) => void
+}
+
+export function NetworkToolsZone({ onNavigateHome }: NetworkToolsZoneProps) {
   return (
     <section className="network-zone" aria-labelledby="network-tools-heading">
-      <div className="zone-header">
+      <div className="subpage-topbar">
+        <a href={HOME_PATH} className="subpage-back-link" onClick={onNavigateHome}>
+          <BackArrowIcon />
+          <span>返回首页</span>
+        </a>
+        <span className="subpage-brand">Degenerates</span>
+      </div>
+
+      <header className="zone-header">
         <div className="zone-title-group">
           <span className="zone-eyebrow">{NETWORK_TOOLS_SECTION.eyebrow}</span>
-          <h2 id="network-tools-heading" className="zone-title">
+          <h1 id="network-tools-heading" className="zone-title">
             {NETWORK_TOOLS_SECTION.title}
-          </h2>
+          </h1>
         </div>
         <p className="zone-subtitle">{NETWORK_TOOLS_SECTION.subtitle}</p>
-      </div>
+      </header>
 
       <div className="tool-list">
         {networkTools.map((tool) => (
