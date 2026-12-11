@@ -83,6 +83,12 @@ body {
   z-index: 100;
 }
 
+.home-content {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -731,7 +737,7 @@ body {
   opacity: 0.5;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .subpage-topbar {
     padding-right: 3rem;
   }
@@ -764,7 +770,7 @@ body {
   }
 
   .subpage-topbar {
-    padding-right: 2.75rem;
+    padding-right: 3.25rem;
   }
 
   .tool-links-footer {

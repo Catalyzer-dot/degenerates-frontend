@@ -47,6 +47,7 @@ export interface NetworkTool {
 export interface NetworkToolsSectionMeta {
   readonly eyebrow: string
   readonly title: string
+  readonly cardTitle: string
   readonly cardDescription: string
   readonly subtitle: string
   readonly accent: string
@@ -55,7 +56,9 @@ export interface NetworkToolsSectionMeta {
 export const NETWORK_TOOLS_SECTION: NetworkToolsSectionMeta = {
   eyebrow: 'NETWORK TOOLS',
   title: '网络工具专区',
-  cardDescription: '路由器透明网关与局域网网络工具合集及固件下载。',
+  cardTitle: 'Network Tools',
+  cardDescription:
+    'Transparent router gateway and local network utilities with firmware downloads.',
   subtitle: '自研路由与局域网网络工具合集，下载直链自动同步最新稳定版本。',
   accent: '#38bdf8',
 }
