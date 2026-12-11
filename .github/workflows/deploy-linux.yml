@@ -13,23 +13,38 @@ on:
         description: '强制 build/deploy 全部（绕过 paths-filter）'
         required: false
         default: 'false'
+  workflow_call:
+    inputs:
+      force_home:
+        description: '仅强制 build/deploy apps/home（绕过 paths-filter）'
+        required: false
+        default: false
+        type: boolean
+      ref:
+        description: '可选：构建并部署的 git ref/SHA（force_home 时默认 main）'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: deploy-linux-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      web: ${{ steps.filter.outputs.web }}
-      home: ${{ steps.filter.outputs.home }}
-      fund: ${{ steps.filter.outputs.fund }}
-      godot: ${{ steps.filter.outputs.godot }}
+      web: ${{ steps.resolve.outputs.web }}
+      home: ${{ steps.resolve.outputs.home }}
+      fund: ${{ steps.resolve.outputs.fund }}
+      godot: ${{ steps.resolve.outputs.godot }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        if: ${{ inputs.force_home != true }}
+        uses: actions/checkout@v4
 
       - id: filter
+        if: ${{ inputs.force_home != true }}
         uses: dorny/paths-filter@v3
         with:
           filters: |
@@ -58,13 +73,33 @@ jobs:
             godot:
               - 'apps/game-gallery/public/godot-tower-defense/**'
 
+      - id: resolve
+        env:
+          FORCE_HOME: ${{ inputs.force_home == true }}
+          FILTER_WEB: ${{ steps.filter.outputs.web || 'false' }}
+          FILTER_HOME: ${{ steps.filter.outputs.home || 'false' }}
+          FILTER_FUND: ${{ steps.filter.outputs.fund || 'false' }}
+          FILTER_GODOT: ${{ steps.filter.outputs.godot || 'false' }}
+        run: |
+          if [ "${FORCE_HOME}" = "true" ]; then
+            echo "web=false" >> "$GITHUB_OUTPUT"
+            echo "home=true" >> "$GITHUB_OUTPUT"
+            echo "fund=false" >> "$GITHUB_OUTPUT"
+            echo "godot=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=${FILTER_WEB}" >> "$GITHUB_OUTPUT"
+            echo "home=${FILTER_HOME}" >> "$GITHUB_OUTPUT"
+            echo "fund=${FILTER_FUND}" >> "$GITHUB_OUTPUT"
+            echo "godot=${FILTER_GODOT}" >> "$GITHUB_OUTPUT"
+          fi
+
   build-and-deploy:
     needs: changes
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      FORCE_ALL: ${{ github.event.inputs.force_all == 'true' }}
+      FORCE_ALL: ${{ !inputs.force_home && github.event.inputs.force_all == 'true' }}
       WEB_CHANGED: ${{ needs.changes.outputs.web }}
       HOME_CHANGED: ${{ needs.changes.outputs.home }}
       FUND_CHANGED: ${{ needs.changes.outputs.fund }}
@@ -72,6 +107,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || (inputs.force_home == true && 'main' || '') }}
 
       - uses: actions/setup-node@v4
         with:
@@ -102,7 +139,7 @@ jobs:
           force_orphan: true
           user_name: 'github-actions[bot]'
           user_email: 'github-actions[bot]@users.noreply.github.com'
-          commit_message: 'Deploy home build ${{ github.sha }}'
+          commit_message: 'Deploy home build ${{ inputs.ref || github.sha }}'
 
       # ===== game-gallery apps/game-gallery =====
       - name: Build web frontend
@@ -175,7 +212,7 @@ jobs:
           HOME_CHANGED: ${{ needs.changes.outputs.home }}
           FUND_CHANGED: ${{ needs.changes.outputs.fund }}
           GODOT_CHANGED: ${{ needs.changes.outputs.godot }}
-          FORCE_ALL: ${{ github.event.inputs.force_all == 'true' }}
+          FORCE_ALL: ${{ !inputs.force_home && github.event.inputs.force_all == 'true' }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}

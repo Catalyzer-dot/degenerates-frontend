@@ -1,3 +1,5 @@
+import nrouterRelease from './nrouterRelease.json' with { type: 'json' }
+
 export type NetworkToolIconKind = 'router' | 'network'
 
 export interface NetworkToolDownload {
@@ -54,7 +56,7 @@ export const NETWORK_TOOLS_SECTION: NetworkToolsSectionMeta = {
   accent: '#38bdf8',
 }
 
-export const NROUTER_LATEST_VERSION = 'v0.1.2-merlin'
+export const NROUTER_LATEST_VERSION = nrouterRelease.latestVersion
 
 const NROUTER_REPO_URL = 'https://github.com/echo-valley/merlin-anyconnect-router'
 const NROUTER_LATEST_DOWNLOAD_BASE = `${NROUTER_REPO_URL}/releases/latest/download`
@@ -69,19 +71,24 @@ export const networkTools: readonly NetworkTool[] = [
     icon: 'router',
     accent: '#38bdf8',
     summary:
-      '面向华硕梅林 ARM64 路由器的轻量化单二进制透明代理与智能分流插件，集成 AnyConnect、三模式订阅分流与离线极简黑白 Web 控制台。',
+      '面向华硕梅林 ARM64 路由器的轻量化单二进制透明代理与智能分流插件，原生支持 AnyConnect、Shadowsocks（含 obfs 混淆）与 Trojan，集成三模式订阅分流与离线极简黑白 Web 控制台。',
     highlights: [
+      {
+        label: '协议与订阅',
+        detail: '原生支持 AnyConnect、Shadowsocks（含 obfs 混淆）与 Trojan 订阅及单节点导入',
+      },
       {
         label: '三模式分流',
         detail: '企业优先 · VPN订阅优先（支持自定义规则走 AnyConnect 与企业 DNS）· 仅分流',
       },
       {
         label: '自定义分流',
-        detail: '支持单条添加与 Clash YAML 批量导入、设备直连白名单与路由连通测速',
+        detail: '支持单条与 Clash YAML 规则批量导入、设备直连白名单与路由连通测速',
       },
       {
         label: '极简控制台',
-        detail: '极简黑白 Web 界面，右上角 AnyConnect 弹窗登录配置，零外部依赖离线秒开',
+        detail:
+          '极简黑白离线界面，默认直连模式，右上角 AnyConnect 登录门禁与按登录态显隐，统一自定义下拉框及前后端输入格式校验',
       },
     ],
     environmentTags: ['Asuswrt-Merlin ARM64', 'RT-AX86U'],
@@ -92,7 +99,7 @@ export const networkTools: readonly NetworkTool[] = [
         label: 'KoolCenter 安装包',
         filename: 'nrouter_koolcenter_arm64.tar.gz',
         href: `${NROUTER_LATEST_DOWNLOAD_BASE}/nrouter_koolcenter_arm64.tar.gz`,
-        size: '3.20 MB',
+        size: nrouterRelease.koolcenterSize,
         recommended: true,
       },
       {
@@ -100,7 +107,7 @@ export const networkTools: readonly NetworkTool[] = [
         label: '通用梅林安装包',
         filename: 'nrouter-merlin-arm64.tar.gz',
         href: `${NROUTER_LATEST_DOWNLOAD_BASE}/nrouter-merlin-arm64.tar.gz`,
-        size: '3.19 MB',
+        size: nrouterRelease.merlinSize,
       },
     ],
     repoLinks: [
