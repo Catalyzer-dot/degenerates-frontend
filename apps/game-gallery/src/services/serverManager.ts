@@ -1,5 +1,8 @@
 const API = 'http://127.0.0.1:17864/api'
 const TOKEN_KEY = 'game-gallery-local-manager-token'
+const DEFAULT_TIMEOUT_MS = 10_000
+const BROWSE_TIMEOUT_MS = 120_000
+const LIFECYCLE_TIMEOUT_MS = 30_000
 
 export interface ServerApp {
   appId: number
@@ -29,25 +32,57 @@ export interface ManagerState {
 }
 
 export function getManagerToken(): string {
-  return localStorage.getItem(TOKEN_KEY) ?? ''
+  const rawSession = sessionStorage.getItem(TOKEN_KEY)
+  const rawLegacy = localStorage.getItem(TOKEN_KEY)
+  if (rawLegacy !== null) localStorage.removeItem(TOKEN_KEY)
+
+  if (rawSession !== null) {
+    const trimmedSession = rawSession.trim()
+    if (trimmedSession) {
+      if (trimmedSession !== rawSession) sessionStorage.setItem(TOKEN_KEY, trimmedSession)
+      return trimmedSession
+    }
+    sessionStorage.removeItem(TOKEN_KEY)
+  }
+
+  if (rawLegacy !== null) {
+    const trimmedLegacy = rawLegacy.trim()
+    if (trimmedLegacy) {
+      sessionStorage.setItem(TOKEN_KEY, trimmedLegacy)
+      return trimmedLegacy
+    }
+  }
+  return ''
 }
 
 export function setManagerToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token.trim())
-}
-
-export function clearManagerToken(): void {
+  const normalized = token.trim()
+  if (normalized) sessionStorage.setItem(TOKEN_KEY, normalized)
+  else sessionStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getManagerToken()
+export function clearManagerToken(): void {
+  sessionStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+function getRequestTimeoutMs(path: string): number {
+  const pathname = path.split('?')[0]
+  if (pathname === '/browse' || pathname.endsWith('/browse')) return BROWSE_TIMEOUT_MS
+  if (/^\/apps\/\d+\/(stop|restart)$/.test(pathname)) return LIFECYCLE_TIMEOUT_MS
+  return DEFAULT_TIMEOUT_MS
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  tokenOverride?: string
+): Promise<T> {
+  const token = tokenOverride !== undefined ? tokenOverride.trim() : getManagerToken()
   if (!token) throw new Error('请先输入 Windows 本地程序显示的配对密钥')
   const controller = new AbortController()
-  const timer = window.setTimeout(
-    () => controller.abort(),
-    path.startsWith('/browse') ? 120000 : 10000
-  )
+  const timer = window.setTimeout(() => controller.abort(), getRequestTimeoutMs(path))
   try {
     const response = await fetch(`${API}${path}`, {
       ...init,
@@ -58,12 +93,32 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         'X-Manager-Token': token,
       },
     })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result?.error ?? `请求失败（${response.status}）`)
+    const rawText = await response.text()
+    let result: unknown = null
+    if (rawText) {
+      try {
+        result = JSON.parse(rawText)
+      } catch {
+        result = null
+      }
+    }
+    if (!response.ok) {
+      const errorMessage =
+        result &&
+        typeof result === 'object' &&
+        'error' in result &&
+        typeof (result as { error?: unknown }).error === 'string'
+          ? (result as { error: string }).error
+          : rawText.trim() || `请求失败（${response.status}）`
+      throw new Error(errorMessage)
+    }
+    if (result === null) {
+      throw new Error(rawText.trim() || '本机程序返回了无效的响应格式')
+    }
     return result as T
   } catch (cause) {
     if (controller.signal.aborted)
-      throw new Error('本机程序响应超时，请确认目录选择窗口已关闭，然后重试连接。')
+      throw new Error('本机程序响应超时，请确认目录或文件选择窗口已关闭，然后重试连接。')
     if (cause instanceof Error && !(cause instanceof TypeError)) throw cause
     throw new Error(
       '无法连接本机程序。请在 Windows 云服务器上运行管理程序，并允许浏览器访问本地网络。'
@@ -73,7 +128,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
-export const getManagerState = () => request<ManagerState>('/state')
+export const getManagerState = (candidateToken?: string) =>
+  request<ManagerState>('/state', {}, candidateToken)
 
 export const saveManagerSettings = (settings: Pick<ManagerState, 'steamCmdPath' | 'installRoot'>) =>
   request<ManagerState>('/settings', { method: 'PUT', body: JSON.stringify(settings) })
