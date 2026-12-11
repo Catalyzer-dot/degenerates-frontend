@@ -22,7 +22,7 @@ import styles from './index.module.scss'
 import { ConfigContentEditor } from './ConfigContentEditor'
 
 const jobLabels = { running: '正在下载或更新', succeeded: '更新完成', failed: '更新失败' }
-const managerDownloadVersion = '1.0.13'
+const managerDownloadVersion = '1.0.14'
 const managerDownloadFile = `steamcmd-manager-v${managerDownloadVersion}.zip`
 
 export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) {
@@ -38,12 +38,14 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
   const [configFile, setConfigFile] = useState('')
   const [configContent, setConfigContent] = useState('')
   const [busy, setBusy] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const refreshingRef = useRef(false)
+  const browsingRef = useRef(false)
 
   const refresh = useCallback(async () => {
-    if (refreshingRef.current) return null
+    if (refreshingRef.current || browsingRef.current) return null
     refreshingRef.current = true
     try {
       const next = await getManagerState()
@@ -70,10 +72,10 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
   }, [refresh])
 
   useEffect(() => {
-    if (!paired || busy) return
+    if (!paired || busy || browsing) return
     const timer = window.setInterval(() => void refresh(), 3000)
     return () => window.clearInterval(timer)
-  }, [paired, busy, refresh])
+  }, [paired, busy, browsing, refresh])
 
   useEffect(() => {
     if (!notice) return
@@ -119,12 +121,16 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
 
   async function browse(kind: 'folder' | 'steamcmd', setValue: (value: string) => void) {
     setBusy(true)
+    browsingRef.current = true
+    setBrowsing(true)
     try {
       const result = await browseManagerPath(kind)
       if (result.path) setValue(result.path)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法打开目录选择器')
     } finally {
+      browsingRef.current = false
+      setBrowsing(false)
       setBusy(false)
     }
   }
@@ -165,14 +171,24 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
   }
 
   async function chooseConfig(appId: number) {
+    setBusy(true)
+    browsingRef.current = true
+    setBrowsing(true)
+    let selectedPath: string | null = null
     try {
       const result = await browseServerConfig(appId)
-      if (result.path) {
-        await refresh()
-        await openConfig(appId)
-      }
+      selectedPath = result.path
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法选择配置文件')
+      return
+    } finally {
+      browsingRef.current = false
+      setBrowsing(false)
+      setBusy(false)
+    }
+    if (selectedPath) {
+      await refresh()
+      await openConfig(appId)
     }
   }
 
@@ -223,7 +239,8 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
         <form className={styles.form} onSubmit={(event) => void pair(event)}>
           <h2>连接本机程序</h2>
           <p className={styles.hint}>
-            先运行 Windows 管理程序，然后输入它显示的配对密钥。密钥仅保存在当前浏览器。
+            先运行 Windows
+            管理程序，然后输入它显示的配对密钥。密钥仅保存在当前浏览器会话（sessionStorage）中。
           </p>
           <label>
             配对密钥
@@ -275,6 +292,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                     <button
                       type="button"
                       className={styles.browseButton}
+                      disabled={busy || browsing}
                       onClick={() => void browse('steamcmd', setSteamCmdPath)}
                     >
                       浏览
@@ -292,6 +310,7 @@ export function ServerManagerPage({ embedded = false }: { embedded?: boolean }) 
                     <button
                       type="button"
                       className={styles.browseButton}
+                      disabled={busy || browsing}
                       onClick={() => void browse('folder', setInstallRoot)}
                     >
                       浏览

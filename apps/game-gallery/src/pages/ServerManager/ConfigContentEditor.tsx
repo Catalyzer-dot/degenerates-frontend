@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import {
   parseServerConfig,
   updateServerConfig,
@@ -40,8 +40,13 @@ const names: Record<string, string> = {
   CrossplayPlatforms: '跨平台列表',
 }
 
-function category(field: ConfigField, json: boolean) {
-  if (json) return field.path.length > 1 ? String(field.path[0]) : '基础设置'
+const INTERMEDIATE_NUMBER_RE = /^-?(?:\d*\.?)?$/
+const COMPLETE_NUMBER_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/
+
+function category(field: ConfigField, parsed: ParsedConfig) {
+  if (parsed.format === 'json' || parsed.iniMode === 'standard') {
+    return field.path.length > 1 ? String(field.path[0]) : '基础设置'
+  }
   if (/Server|Password|Public|Port|RCON|Crossplay|Log|Save/.test(field.key)) return '服务器与连接'
   if (/BaseCamp|Guild|Build|Work/.test(field.key)) return '据点与公会'
   if (/Player|Character|ItemWeight/.test(field.key)) return '玩家'
@@ -49,7 +54,7 @@ function category(field: ConfigField, json: boolean) {
   return '世界与其他'
 }
 
-export function ConfigContentEditor({
+export const ConfigContentEditor = memo(function ConfigContentEditor({
   filename,
   value,
   onChange,
@@ -58,28 +63,41 @@ export function ConfigContentEditor({
   value: string
   onChange: (value: string) => void
 }) {
-  let parsed: ParsedConfig | null = null
-  let parseError = ''
-  try {
-    parsed = parseServerConfig(value, filename)
-  } catch (cause) {
-    parseError = cause instanceof Error ? cause.message : '无法解析配置'
-  }
-  const [mode, setMode] = useState<'form' | 'source'>(parsed ? 'form' : 'source')
+  const { parsed, parseError } = useMemo(() => {
+    try {
+      return { parsed: parseServerConfig(value, filename), parseError: '' }
+    } catch (cause) {
+      return {
+        parsed: null as ParsedConfig | null,
+        parseError: cause instanceof Error ? cause.message : '无法解析配置',
+      }
+    }
+  }, [value, filename])
+
+  const [mode, setMode] = useState<'form' | 'source'>(() => (parsed ? 'form' : 'source'))
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
-  const groups = new Map<string, ConfigField[]>()
-  parsed?.fields.forEach((field) => {
-    if (
-      !`${names[field.key] ?? ''} ${field.path.join(' / ')}`
-        .toLowerCase()
-        .includes(query.toLowerCase())
-    )
-      return
-    const group = category(field, parsed.format === 'json')
-    groups.set(group, [...(groups.get(group) ?? []), field])
-  })
+  const [numberDrafts, setNumberDrafts] = useState<Record<string, string>>({})
+
+  const groups = useMemo(() => {
+    const map = new Map<string, ConfigField[]>()
+    if (!parsed) return map
+    const needle = query.trim().toLowerCase()
+    parsed.fields.forEach((field) => {
+      if (
+        needle &&
+        !`${names[field.key] ?? ''} ${field.path.join(' / ')}`.toLowerCase().includes(needle)
+      )
+        return
+      const group = category(field, parsed)
+      const list = map.get(group)
+      if (list) list.push(field)
+      else map.set(group, [field])
+    })
+    return map
+  }, [parsed, query])
+
   function update(field: ConfigField, next: ConfigField['value']) {
     if (!parsed) return
     try {
@@ -91,6 +109,57 @@ export function ConfigContentEditor({
       setError(cause instanceof Error ? cause.message : '无法修改字段')
     }
   }
+
+  function clearNumberDraft(id: string) {
+    setNumberDrafts((current) => {
+      if (!(id in current)) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }
+
+  function handleNumberChange(id: string, field: ConfigField, raw: string) {
+    setNumberDrafts((current) => ({ ...current, [id]: raw }))
+    const trimmed = raw.trim()
+    if (!trimmed || INTERMEDIATE_NUMBER_RE.test(trimmed)) {
+      if (COMPLETE_NUMBER_RE.test(trimmed)) {
+        const numeric = Number(trimmed)
+        if (Number.isFinite(numeric)) {
+          update(field, numeric)
+          return
+        }
+      }
+      setError('')
+      return
+    }
+    if (COMPLETE_NUMBER_RE.test(trimmed)) {
+      const numeric = Number(trimmed)
+      if (Number.isFinite(numeric)) {
+        update(field, numeric)
+        return
+      }
+    }
+    setError('请输入有效数字。')
+  }
+
+  function handleNumberBlur(id: string, field: ConfigField) {
+    const draft = numberDrafts[id]
+    if (draft === undefined) return
+    const trimmed = draft.trim()
+    if (trimmed && COMPLETE_NUMBER_RE.test(trimmed)) {
+      const numeric = Number(trimmed)
+      if (Number.isFinite(numeric)) {
+        if (numeric !== field.value) update(field, numeric)
+        else setError('')
+        clearNumberDraft(id)
+        return
+      }
+    }
+    clearNumberDraft(id)
+    setError('')
+  }
+
   return (
     <>
       <div className={styles.configModeTabs}>
@@ -98,11 +167,21 @@ export function ConfigContentEditor({
           type="button"
           aria-pressed={mode === 'form'}
           disabled={!parsed}
-          onClick={() => setMode('form')}
+          onClick={() => {
+            setNumberDrafts({})
+            setMode('form')
+          }}
         >
           友好表单
         </button>
-        <button type="button" aria-pressed={mode === 'source'} onClick={() => setMode('source')}>
+        <button
+          type="button"
+          aria-pressed={mode === 'source'}
+          onClick={() => {
+            setNumberDrafts({})
+            setMode('source')
+          }}
+        >
           源码
         </button>
       </div>
@@ -128,6 +207,7 @@ export function ConfigContentEditor({
                   {fields.map((field) => {
                     const id = JSON.stringify(field.path)
                     const secret = /password|token|secret|apiKey/i.test(field.key)
+                    const isNumber = typeof field.value === 'number'
                     return (
                       <div key={id} className={styles.configField}>
                         <label>
@@ -144,24 +224,21 @@ export function ConfigContentEditor({
                             </span>
                           ) : field.value === null ? (
                             <span>未设置（null，可在源码中修改）</span>
+                          ) : isNumber ? (
+                            <input
+                              type={secret && !revealed[id] ? 'password' : 'text'}
+                              inputMode="decimal"
+                              value={numberDrafts[id] ?? String(field.value)}
+                              onChange={(event) =>
+                                handleNumberChange(id, field, event.target.value)
+                              }
+                              onBlur={() => handleNumberBlur(id, field)}
+                            />
                           ) : (
                             <input
-                              type={
-                                secret && !revealed[id]
-                                  ? 'password'
-                                  : typeof field.value === 'number'
-                                    ? 'number'
-                                    : 'text'
-                              }
-                              step="any"
+                              type={secret && !revealed[id] ? 'password' : 'text'}
                               value={field.value}
-                              onChange={(event) => {
-                                const raw = event.target.value
-                                if (typeof field.value === 'number') {
-                                  if (raw.trim() && Number.isFinite(Number(raw)))
-                                    update(field, Number(raw))
-                                } else update(field, raw)
-                              }}
+                              onChange={(event) => update(field, event.target.value)}
                             />
                           )}
                         </label>
@@ -198,4 +275,4 @@ export function ConfigContentEditor({
       </p>
     </>
   )
-}
+})

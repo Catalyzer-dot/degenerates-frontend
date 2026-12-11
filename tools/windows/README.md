@@ -1,6 +1,6 @@
 # Windows 本机 SteamCMD 管理程序
 
-当前版本：`1.0.13`。压缩包文件名：`steamcmd-manager-v1.0.13.zip`。
+当前版本：`1.0.14`。压缩包文件名：`steamcmd-manager-v1.0.14.zip`。
 
 此方案由 `game-gallery` 网页直接调用**同一台 Windows 机器**的 `127.0.0.1:17864`。网站后端无需部署新接口。只能在安装 SteamCMD 的 Windows 服务器的浏览器中使用下载和更新功能。
 
@@ -19,7 +19,7 @@ C:\Users\Administrator\Downloads\steamcmd\steamapps\common
 
 更新前先正常关闭对应的游戏服务器。程序会检查安装文件夹中是否有运行中的程序。本工具不会主动删除安装目录或存档。建议在游戏大版本更新前自行备份存档。
 
-配对密钥和设置保存在 Windows 服务器上的 `steamcmd-manager.json`；网页只在当前浏览器的 localStorage 保存密钥。请勿公开此文件或将它提交到 Git。管理程序仅监听 `127.0.0.1`，只接受来自 `https://degenerates.site` 的网页请求，并要求配对密钥。该实现支持匿名登录 SteamCMD 的专用服务器应用；需要 Steam 账号登录的应用会显示失败。
+配对密钥和设置保存在 Windows 服务器上的 `steamcmd-manager.json`；网页只在当前浏览器会话的 sessionStorage 保存密钥。请勿公开此文件或将它提交到 Git。管理程序仅监听 `127.0.0.1`，仅接受来自 `https://degenerates.site`（或本地开发 `http://localhost:<port>` / `http://127.0.0.1:<port>`）的网页请求，并要求配对密钥。该实现支持匿名登录 SteamCMD 的专用服务器应用；需要 Steam 账号登录的应用会显示失败。
 
 如果网站使用其他域名，可用 PowerShell 运行并指定该域名的 Origin：
 
