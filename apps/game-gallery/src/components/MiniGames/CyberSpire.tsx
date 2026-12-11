@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import classNames from 'classnames'
 import {
   Activity,
   Award,
   Biohazard,
   Coins,
-  Cpu,
   Flame,
   FlaskConical,
   Heart,
@@ -14,10 +13,7 @@ import {
   Map as MapIcon,
   RotateCcw,
   Shield,
-  ShoppingBag,
-  Skull,
   Sparkles,
-  Swords,
   Trash2,
   Zap,
 } from 'lucide-react'
@@ -33,9 +29,11 @@ import {
   MAX_POTION_SLOTS,
   POTION_DEFS,
   RELIC_DEFS,
+  activatePotion,
   buyShopCard,
   buyShopPotion,
   buyShopRelic,
+  calculateAttackDamage,
   campfirePurifyCard,
   campfireRest,
   campfireUpgradeCard,
@@ -72,7 +70,6 @@ import {
   resolvePendingCardSelection,
   saveRunState,
   skipRewardCard,
-  activatePotion,
   type CardArchetype,
   type CardInstance,
   type CardRarity,
@@ -84,6 +81,14 @@ import {
   type MapNodeType,
   type RunState,
 } from './cyberSpireEngine'
+import {
+  CardIllustration,
+  EnemySpriteArt,
+  IntentVectorIcon,
+  MapNodeEmblem,
+  PlayerOperatorArt,
+  RelicBadgeArt,
+} from './CyberSpireArt'
 import styles from './CyberSpire.module.scss'
 
 interface CyberSpireProps {
@@ -101,6 +106,41 @@ type OverlayKind =
   | 'shop_remove'
   | 'campfire_upgrade'
   | 'campfire_purify'
+
+interface AimArcGeometry {
+  fromX: number
+  fromY: number
+  ctrlX: number
+  ctrlY: number
+  toX: number
+  toY: number
+  color: string
+  angleDeg: number
+}
+
+interface CombatJuiceFx {
+  seq: number
+  hitEnemyUids: string[]
+  damageNumbers: Record<string, number>
+  slashTargetUids: string[]
+  playerShieldPulse: boolean
+  playerPowerPulse: boolean
+  playerHitFlash: boolean
+  exhaustSpark: boolean
+  bossKillShake: boolean
+}
+
+const EMPTY_FX: CombatJuiceFx = {
+  seq: 0,
+  hitEnemyUids: [],
+  damageNumbers: {},
+  slashTargetUids: [],
+  playerShieldPulse: false,
+  playerPowerPulse: false,
+  playerHitFlash: false,
+  exhaustSpark: false,
+  bossKillShake: false,
+}
 
 const GAME_HINTS: readonly GameModalHint[] = [
   { keys: ['1-9'], label: '选牌/双击出牌' },
@@ -147,6 +187,124 @@ const ACT_TITLES: Record<1 | 2 | 3, string> = {
   3: 'Act III · 奇点核心',
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** Estimate direct damage (block + HP) a card will deal to a target enemy for live HP-bar preview */
+function estimateCardDamageOnEnemy(
+  card: CardInstance,
+  run: RunState,
+  enemy: EnemyState
+): { totalRaw: number; hpDamage: number; blockDamage: number; isTrueDamage: boolean } {
+  const combat = run.combat
+  if (!combat || enemy.hp <= 0) {
+    return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
+  }
+  const def = getCardDef(card.defId)
+  const p = combat.player
+  const u = card.upgraded
+  const atk = (base: number) => calculateAttackDamage(base, p.strength, p.weak, enemy.vulnerable)
+
+  let plays = 1
+  if ((def.type === 'attack' || def.type === 'skill') && p.doublePlayCharges > 0) {
+    plays += 1
+  } else if (
+    hasRelic(run, 'dual_coprocessor') &&
+    !p.firstTwoCostUsedThisTurn &&
+    getEffectiveCardCost(card) >= 2
+  ) {
+    plays += 1
+  }
+
+  let perHit = 0
+  let hits = 0
+  let isTrueDamage = false
+
+  switch (def.id) {
+    case 'pulse_strike':
+      perHit = atk(u ? 9 : 6)
+      hits = 1
+      break
+    case 'armor_breaker':
+      perHit = atk(u ? 10 : 8)
+      hits = 1
+      break
+    case 'swift_thrust':
+      perHit = atk(u ? 6 : 4)
+      hits = 1
+      break
+    case 'pulse_burst':
+      perHit = atk(3)
+      hits = u ? 4 : 3
+      break
+    case 'echo_blade': {
+      const bonus = p.cardsPlayedThisTurn * (u ? 6 : 4)
+      perHit = atk((u ? 6 : 5) + bonus)
+      hits = 1
+      break
+    }
+    case 'blade_storm':
+      perHit = atk(5)
+      hits = u ? 3 : 2
+      break
+    case 'hyper_execution':
+      perHit = atk(u ? 5 : 4)
+      hits = 4
+      break
+    case 'shield_slam':
+      perHit = atk(p.block)
+      hits = 1
+      break
+    case 'corrupt_strike':
+      perHit = atk(u ? 7 : 5)
+      hits = 1
+      break
+    case 'kernel_detonate': {
+      isTrueDamage = true
+      const virusStack = enemy.virus + (u ? 3 : 0)
+      perHit = virusStack
+      hits = 1
+      break
+    }
+    default:
+      return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
+  }
+
+  const totalRaw = perHit * hits * plays
+  if (totalRaw <= 0) return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage }
+
+  if (isTrueDamage) {
+    return {
+      totalRaw,
+      hpDamage: Math.min(enemy.hp, totalRaw),
+      blockDamage: 0,
+      isTrueDamage: true,
+    }
+  }
+
+  const blockDamage = Math.min(enemy.block, totalRaw)
+  const overflow = Math.max(0, totalRaw - enemy.block)
+  const hpDamage = Math.min(enemy.hp, overflow)
+  return { totalRaw, hpDamage, blockDamage, isTrueDamage: false }
+}
+
+/** Highlight numbers in upgraded card descriptions with emerald #34d399 */
+function renderHighlightedDesc(desc: string, upgraded: boolean): React.ReactNode {
+  if (!upgraded) return desc
+  const parts = desc.split(/(\d+(?:×\d+)?)/g)
+  return parts.map((part, idx) =>
+    /^\d+(?:×\d+)?$/.test(part) ? (
+      <span key={idx} className={styles.upgradedNum}>
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  )
+}
+
 interface CardTileProps {
   card: CardInstance
   combat?: CombatState | null
@@ -155,9 +313,14 @@ interface CardTileProps {
   selected?: boolean
   hotkey?: number
   compact?: boolean
+  inHand?: boolean
   price?: number
   canAfford?: boolean
+  style?: React.CSSProperties
+  buttonRef?: (el: HTMLButtonElement | null) => void
   onClick?: () => void
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
   onKeywordClick?: (kw: KeywordId) => void
 }
 
@@ -169,9 +332,14 @@ const CardTile: React.FC<CardTileProps> = ({
   selected = false,
   hotkey,
   compact = false,
+  inHand = false,
   price,
   canAfford = true,
+  style,
+  buttonRef,
   onClick,
+  onMouseEnter,
+  onMouseLeave,
   onKeywordClick,
 }) => {
   const def = getCardDef(card.defId)
@@ -182,13 +350,18 @@ const CardTile: React.FC<CardTileProps> = ({
   if (isCardRetain(card)) flags.push('保留')
   if (isCardExhaust(card) && def.type !== 'status') flags.push('消耗')
 
+  const isRare = def.rarity === 'rare'
+
   return (
     <button
+      ref={buttonRef}
       type="button"
+      style={style}
       className={classNames(styles.cardTile, {
         [styles.cardTileSelected]: selected,
         [styles.cardTileUnplayable]: !playable,
         [styles.cardTileCompact]: compact,
+        [styles.cardTileInHand]: inHand,
         [styles.cardTileUpgraded]: card.upgraded,
       })}
       data-card-id={def.id}
@@ -199,7 +372,22 @@ const CardTile: React.FC<CardTileProps> = ({
       data-playable={playable ? 'true' : 'false'}
       data-selected={selected ? 'true' : 'false'}
       onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
     >
+      {/* Upgraded Gilded Holographic Foil Shimmer Overlay */}
+      {card.upgraded && <span className={styles.foilShimmer} aria-hidden="true" />}
+
+      {/* Rare Gilded Starburst Corner Crest */}
+      {isRare && (
+        <svg className={styles.rareCornerCrest} viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M9 1 L11 7 L17 9 L11 11 L9 17 L7 11 L1 9 L7 7 Z" fill="#fde047" />
+        </svg>
+      )}
+
+      {/* Status Abyssal Glitch Crack Overlay */}
+      {def.type === 'status' && <span className={styles.statusCrackOverlay} aria-hidden="true" />}
+
       <div className={styles.cardHeader}>
         <span
           className={classNames(styles.cardCost, {
@@ -216,13 +404,24 @@ const CardTile: React.FC<CardTileProps> = ({
         {hotkey !== undefined && <span className={styles.cardHotkey}>{hotkey}</span>}
       </div>
 
+      {/* Bespoke Dual-Tone Vector Card Art Window */}
+      <div className={styles.cardArtFrame}>
+        <CardIllustration
+          cardId={def.id}
+          cardType={def.type}
+          archetype={def.archetype}
+          upgraded={card.upgraded}
+          className={styles.cardArtSvg}
+        />
+        <span className={styles.cardArtTypeChip}>{TYPE_LABEL[def.type]}</span>
+      </div>
+
       <div className={styles.cardMetaRow}>
-        <span className={styles.cardTypeTag}>{TYPE_LABEL[def.type]}</span>
         <span className={styles.cardArchetypeTag}>{ARCHETYPE_LABEL[def.archetype]}</span>
         <span className={styles.cardRarityTag}>{RARITY_LABEL[def.rarity]}</span>
       </div>
 
-      <p className={styles.cardDesc}>{desc}</p>
+      <p className={styles.cardDesc}>{renderHighlightedDesc(desc, card.upgraded)}</p>
 
       {(flags.length > 0 || def.keywords.length > 0) && !compact && (
         <div className={styles.cardFooterTags}>
@@ -272,6 +471,7 @@ interface SpireMapBoardProps {
 const MAP_LANE_Y: Record<0 | 1 | 2, number> = { 0: 46, 1: 112, 2: 178 }
 
 const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelectNode }) => {
+  const mapSvgUid = `map-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const reachableIds = useMemo(() => new Set(getReachableNodeIds(run)), [run])
 
   // Horizontal layout across 12 floors (x: floor 1..12, y: lane 0..2)
@@ -291,22 +491,11 @@ const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelec
     return map
   }, [run.map])
 
-  const renderNodeIcon = (type: MapNodeType) => {
-    switch (type) {
-      case 'combat':
-        return <Swords size={14} />
-      case 'elite':
-        return <Skull size={14} />
-      case 'shop':
-        return <ShoppingBag size={14} />
-      case 'campfire':
-        return <Flame size={14} />
-      case 'event':
-        return <Sparkles size={14} />
-      case 'boss':
-        return <Cpu size={16} />
-    }
-  }
+  const nodeById = useMemo(() => {
+    const map = new Map<string, MapNode>()
+    for (const node of run.map) map.set(node.id, node)
+    return map
+  }, [run.map])
 
   return (
     <div className={styles.mapBoardWrap}>
@@ -334,49 +523,102 @@ const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelec
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
             aria-hidden="true"
           >
+            <defs>
+              <linearGradient id={`${mapSvgUid}-visited`} x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#a855f7" />
+                <stop offset="100%" stopColor="#38bdf8" />
+              </linearGradient>
+              <linearGradient id={`${mapSvgUid}-active`} x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#f43f5e" />
+                <stop offset="100%" stopColor="#fbbf24" />
+              </linearGradient>
+            </defs>
+
+            {/* Act zone backdrop glow bands */}
+            <rect
+              x="0"
+              y="0"
+              width={padX + 3.5 * floorStepX}
+              height={svgHeight}
+              fill="rgba(56, 189, 248, 0.025)"
+            />
+            <rect
+              x={padX + 3.5 * floorStepX}
+              y="0"
+              width={4 * floorStepX}
+              height={svgHeight}
+              fill="rgba(168, 85, 247, 0.03)"
+            />
+            <rect
+              x={padX + 7.5 * floorStepX}
+              y="0"
+              width={svgWidth - (padX + 7.5 * floorStepX)}
+              height={svgHeight}
+              fill="rgba(225, 29, 72, 0.035)"
+            />
+
             {/* Act divider lines */}
             <line
               x1={padX + 3.5 * floorStepX}
-              y1={12}
+              y1={10}
               x2={padX + 3.5 * floorStepX}
-              y2={svgHeight - 12}
-              stroke="rgba(168, 85, 247, 0.2)"
+              y2={svgHeight - 10}
+              stroke="rgba(168, 85, 247, 0.28)"
               strokeDasharray="4 4"
             />
             <line
               x1={padX + 7.5 * floorStepX}
-              y1={12}
+              y1={10}
               x2={padX + 7.5 * floorStepX}
-              y2={svgHeight - 12}
-              stroke="rgba(225, 29, 72, 0.25)"
+              y2={svgHeight - 10}
+              stroke="rgba(244, 63, 94, 0.34)"
               strokeDasharray="4 4"
             />
 
+            {/* Luminous Cubic Bézier Topology Conduits */}
             {run.map.map((node) => {
               const from = nodePos.get(node.id)
               if (!from) return null
               return node.nextIds.map((nextId) => {
                 const to = nodePos.get(nextId)
                 if (!to) return null
+                const targetNode = nodeById.get(nextId)
                 const isActiveEdge = node.id === run.currentNodeId && reachableIds.has(nextId)
-                const isVisitedPath = node.visited && run.map.find((m) => m.id === nextId)?.visited
+                const isVisitedPath = Boolean(node.visited && targetNode?.visited)
+                const isFuturePotential = !node.visited && node.floor >= run.floor
+                const midX = (from.x + to.x) / 2
+                const d = `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`
+
                 return (
-                  <line
-                    key={`${node.id}->${nextId}`}
-                    x1={from.x}
-                    y1={from.y}
-                    x2={to.x}
-                    y2={to.y}
-                    stroke={
-                      isActiveEdge
-                        ? '#f43f5e'
-                        : isVisitedPath
-                          ? 'rgba(168, 85, 247, 0.65)'
-                          : 'rgba(148, 163, 184, 0.22)'
-                    }
-                    strokeWidth={isActiveEdge ? 2.4 : isVisitedPath ? 2 : 1.3}
-                    strokeDasharray={isActiveEdge ? '5 3' : undefined}
-                  />
+                  <g key={`${node.id}->${nextId}`}>
+                    {(isActiveEdge || isVisitedPath) && (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={
+                          isActiveEdge ? 'rgba(244, 63, 94, 0.32)' : 'rgba(168, 85, 247, 0.25)'
+                        }
+                        strokeWidth={isActiveEdge ? 6 : 5}
+                        strokeLinecap="round"
+                      />
+                    )}
+                    <path
+                      d={d}
+                      fill="none"
+                      className={isActiveEdge ? styles.mapEdgeActiveFlow : undefined}
+                      stroke={
+                        isActiveEdge
+                          ? `url(#${mapSvgUid}-active)`
+                          : isVisitedPath
+                            ? `url(#${mapSvgUid}-visited)`
+                            : isFuturePotential
+                              ? 'rgba(148, 163, 184, 0.26)'
+                              : 'rgba(100, 116, 139, 0.13)'
+                      }
+                      strokeWidth={isActiveEdge ? 2.6 : isVisitedPath ? 2.2 : 1.3}
+                      strokeDasharray={isActiveEdge ? '6 4' : undefined}
+                    />
+                  </g>
                 )
               })
             })}
@@ -416,7 +658,8 @@ const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelec
                 onClick={() => isReachable && onSelectNode?.(node.id)}
                 title={`第 ${node.floor} 层 · ${NODE_TYPE_META[node.type].label}`}
               >
-                {renderNodeIcon(node.type)}
+                {isReachable && <span className={styles.mapNodeRadar} aria-hidden="true" />}
+                <MapNodeEmblem type={node.type} size={node.type === 'boss' ? 20 : 16} />
                 <span className={styles.mapNodeFloor}>F{node.floor}</span>
                 <span className={styles.mapNodeLabel}>{NODE_TYPE_META[node.type].short}</span>
               </button>
@@ -427,22 +670,22 @@ const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelec
 
       <div className={styles.mapLegend}>
         <span>
-          <Swords size={12} /> 战斗
+          <MapNodeEmblem type="combat" size={14} /> 战斗
         </span>
         <span>
-          <Skull size={12} /> 精英（掉遗物）
+          <MapNodeEmblem type="elite" size={14} /> 精英（掉遗物）
         </span>
         <span>
-          <ShoppingBag size={12} /> 数据黑市
+          <MapNodeEmblem type="shop" size={14} /> 数据黑市
         </span>
         <span>
-          <Flame size={12} /> 维护营火
+          <MapNodeEmblem type="campfire" size={14} /> 维护营火
         </span>
         <span>
-          <Sparkles size={12} /> 暗网奇遇
+          <MapNodeEmblem type="event" size={14} /> 暗网奇遇
         </span>
         <span>
-          <Cpu size={12} /> 主脑 BOSS
+          <MapNodeEmblem type="boss" size={14} /> 主脑 BOSS
         </span>
       </div>
     </div>
@@ -450,19 +693,48 @@ const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelec
 }
 
 export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
+  const aimSvgUid = `aim-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const [savedPromptRun, setSavedPromptRun] = useState<RunState | null>(() => loadSavedRunState())
   const [run, setRun] = useState<RunState>(() => savedPromptRun ?? createNewRun())
   const [showResumeGate, setShowResumeGate] = useState<boolean>(() => savedPromptRun !== null)
   const [highScore, setHighScore] = useState<number>(() => readMiniGameHighScore('spire') ?? 0)
 
   const [selectedCardUid, setSelectedCardUid] = useState<string | null>(null)
+  const [hoveredCardUid, setHoveredCardUid] = useState<string | null>(null)
   const [selectedEnemyUid, setSelectedEnemyUid] = useState<string | null>(null)
+  const [hoveredEnemyUid, setHoveredEnemyUid] = useState<string | null>(null)
   const [activeOverlay, setActiveOverlay] = useState<OverlayKind>(null)
   const [inspectedKeyword, setInspectedKeyword] = useState<KeywordId | null>(null)
   const [inspectedRelicId, setInspectedRelicId] = useState<string | null>(null)
   const [upgradePreviewUid, setUpgradePreviewUid] = useState<string | null>(null)
+  const [aimArc, setAimArc] = useState<AimArcGeometry | null>(null)
+  const [combatFx, setCombatFx] = useState<CombatJuiceFx>(EMPTY_FX)
 
   const lastRecordedScoreRef = useRef<number>(highScore)
+  const combatStageRef = useRef<HTMLDivElement | null>(null)
+  const cardElMapRef = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const enemyElMapRef = useRef<Map<string, HTMLDivElement>>(new Map())
+  const fxTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (fxTimerRef.current !== null) {
+        window.clearTimeout(fxTimerRef.current)
+      }
+    }
+  }, [])
+
+  const triggerCombatFx = useCallback((nextFx: Omit<CombatJuiceFx, 'seq'>, durationMs = 460) => {
+    if (prefersReducedMotion()) return
+    if (fxTimerRef.current !== null) {
+      window.clearTimeout(fxTimerRef.current)
+    }
+    setCombatFx((prev) => ({ ...nextFx, seq: prev.seq + 1 }))
+    fxTimerRef.current = window.setTimeout(() => {
+      setCombatFx(EMPTY_FX)
+      fxTimerRef.current = null
+    }, durationMs)
+  }, [])
 
   // Commit state transition + persist auto-save & update high score safely
   const commitRun = useCallback((nextRun: RunState) => {
@@ -488,7 +760,11 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     setSavedPromptRun(null)
     setShowResumeGate(false)
     setSelectedCardUid(null)
+    setHoveredCardUid(null)
     setSelectedEnemyUid(null)
+    setHoveredEnemyUid(null)
+    setAimArc(null)
+    setCombatFx(EMPTY_FX)
     setActiveOverlay(null)
     setInspectedKeyword(null)
     setInspectedRelicId(null)
@@ -518,27 +794,158 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     return run.combat.hand.some((c) => c.uid === selectedCardUid) ? selectedCardUid : null
   }, [run.combat, selectedCardUid])
 
+  const effectiveHoveredCardUid = useMemo(() => {
+    if (!run.combat || !hoveredCardUid) return null
+    return run.combat.hand.some((c) => c.uid === hoveredCardUid) ? hoveredCardUid : null
+  }, [run.combat, hoveredCardUid])
+
   const selectedCard = useMemo(() => {
     if (!run.combat || !effectiveSelectedCardUid) return null
     return run.combat.hand.find((c) => c.uid === effectiveSelectedCardUid) ?? null
   }, [run.combat, effectiveSelectedCardUid])
 
+  const previewCard = useMemo(() => {
+    if (!run.combat) return null
+    const uid = effectiveSelectedCardUid ?? effectiveHoveredCardUid
+    if (!uid) return null
+    const found = run.combat.hand.find((c) => c.uid === uid) ?? null
+    if (!found || !isCardPlayable(found, run.combat)) return null
+    return found
+  }, [run.combat, effectiveSelectedCardUid, effectiveHoveredCardUid])
+
+  const activeAimEnemyUid = useMemo(() => {
+    const combat = run.combat
+    if (!combat) return null
+    if (hoveredEnemyUid && combat.enemies.some((e) => e.uid === hoveredEnemyUid && e.hp > 0)) {
+      return hoveredEnemyUid
+    }
+    return effectiveEnemyUid
+  }, [run.combat, hoveredEnemyUid, effectiveEnemyUid])
+
   const targetedEnemy = useMemo(() => {
-    if (!run.combat || !effectiveEnemyUid) return null
-    return run.combat.enemies.find((e) => e.uid === effectiveEnemyUid) ?? null
-  }, [run.combat, effectiveEnemyUid])
+    if (!run.combat || !activeAimEnemyUid) return null
+    return run.combat.enemies.find((e) => e.uid === activeAimEnemyUid) ?? null
+  }, [run.combat, activeAimEnemyUid])
+
+  /** Compute Neon Bézier Aiming Arc coordinates between card & target enemy */
+  const recomputeAimArc = useCallback(
+    (cardUid: string | null, enemyUid: string | null) => {
+      if (!cardUid || !enemyUid || !run.combat || run.phase !== 'combat') {
+        setAimArc(null)
+        return
+      }
+      const card = run.combat.hand.find((c) => c.uid === cardUid)
+      if (!card || !isCardPlayable(card, run.combat)) {
+        setAimArc(null)
+        return
+      }
+      const def = getCardDef(card.defId)
+      if (def.target !== 'enemy') {
+        setAimArc(null)
+        return
+      }
+      const stageEl = combatStageRef.current
+      const cardEl = cardElMapRef.current.get(cardUid)
+      const enemyEl = enemyElMapRef.current.get(enemyUid)
+      if (!stageEl || !cardEl || !enemyEl) {
+        setAimArc(null)
+        return
+      }
+      const stageRect = stageEl.getBoundingClientRect()
+      const cardRect = cardEl.getBoundingClientRect()
+      const enemyRect = enemyEl.getBoundingClientRect()
+
+      const fromX = cardRect.left + cardRect.width / 2 - stageRect.left
+      const fromY = cardRect.top + 8 - stageRect.top
+      const toX = enemyRect.left + enemyRect.width / 2 - stageRect.left
+      const toY = enemyRect.top + enemyRect.height * 0.45 - stageRect.top
+      const ctrlX = (fromX + toX) / 2
+      const ctrlY = Math.min(fromY, toY) - Math.max(46, Math.abs(toX - fromX) * 0.22)
+      const angleDeg = (Math.atan2(toY - ctrlY, toX - ctrlX) * 180) / Math.PI
+      const color =
+        def.archetype === 'virus' ? '#4ade80' : def.archetype === 'fortress' ? '#38bdf8' : '#fb7185'
+
+      setAimArc({ fromX, fromY, ctrlX, ctrlY, toX, toY, color, angleDeg })
+    },
+    [run.combat, run.phase]
+  )
+
+  // Keep aiming arc synced on window resize
+  useEffect(() => {
+    const onResize = () => {
+      const uid = effectiveSelectedCardUid ?? effectiveHoveredCardUid
+      recomputeAimArc(uid, activeAimEnemyUid)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [effectiveSelectedCardUid, effectiveHoveredCardUid, activeAimEnemyUid, recomputeAimArc])
 
   const handlePlaySelectedOrCard = useCallback(
     (cardUid: string, explicitEnemyUid?: string | null) => {
       if (run.phase !== 'combat' || !run.combat) return
       const card = run.combat.hand.find((c) => c.uid === cardUid)
       if (!card || !isCardPlayable(card, run.combat)) return
+
+      const def = getCardDef(card.defId)
+      const prevEnemies = run.combat.enemies
+      const prevBlock = run.combat.player.block
       const targetUid = explicitEnemyUid ?? effectiveEnemyUid
       const next = playCard(run, cardUid, targetUid)
+
+      // Derive visual juice diff cleanly
+      const hitEnemyUids: string[] = []
+      const damageNumbers: Record<string, number> = {}
+      let bossOrEliteKilled = false
+      const nextEnemies = next.combat?.enemies ?? []
+      for (const prevE of prevEnemies) {
+        const nextE = nextEnemies.find((e) => e.uid === prevE.uid)
+        const nextHp = nextE ? nextE.hp : 0
+        const hpLoss = prevE.hp - nextHp
+        const blockLoss = Math.max(0, prevE.block - (nextE?.block ?? 0))
+        if (hpLoss > 0 || blockLoss > 0) {
+          hitEnemyUids.push(prevE.uid)
+          if (hpLoss > 0) {
+            damageNumbers[prevE.uid] = hpLoss
+          }
+        }
+        if (prevE.hp > 0 && nextHp <= 0 && (prevE.isBoss || prevE.isElite)) {
+          bossOrEliteKilled = true
+        }
+      }
+
+      const slashTargetUids =
+        def.type === 'attack'
+          ? hitEnemyUids.length > 0
+            ? hitEnemyUids
+            : targetUid
+              ? [targetUid]
+              : []
+          : []
+
+      const playerShieldPulse = (next.combat?.player.block ?? 0) > prevBlock
+      const playerPowerPulse = def.type === 'power'
+      const exhaustSpark = isCardExhaust(card)
+
+      triggerCombatFx(
+        {
+          hitEnemyUids,
+          damageNumbers,
+          slashTargetUids,
+          playerShieldPulse,
+          playerPowerPulse,
+          playerHitFlash: false,
+          exhaustSpark,
+          bossKillShake: bossOrEliteKilled,
+        },
+        bossOrEliteKilled ? 540 : 420
+      )
+
       setSelectedCardUid(null)
+      setHoveredCardUid(null)
+      setAimArc(null)
       commitRun(next)
     },
-    [run, effectiveEnemyUid, commitRun]
+    [run, effectiveEnemyUid, commitRun, triggerCombatFx]
   )
 
   const handleCardClick = useCallback(
@@ -547,6 +954,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       const playable = isCardPlayable(card, run.combat)
       if (!playable) {
         setSelectedCardUid((prev) => (prev === card.uid ? null : card.uid))
+        setAimArc(null)
         return
       }
       // Two-step confirmation: 1st tap selects & inspects, 2nd tap plays!
@@ -554,9 +962,17 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         handlePlaySelectedOrCard(card.uid)
       } else {
         setSelectedCardUid(card.uid)
+        recomputeAimArc(card.uid, activeAimEnemyUid)
       }
     },
-    [run.phase, run.combat, effectiveSelectedCardUid, handlePlaySelectedOrCard]
+    [
+      run.phase,
+      run.combat,
+      effectiveSelectedCardUid,
+      handlePlaySelectedOrCard,
+      recomputeAimArc,
+      activeAimEnemyUid,
+    ]
   )
 
   const handleEnemyClick = useCallback(
@@ -567,18 +983,46 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         const def = getCardDef(selectedCard.defId)
         if (def.target === 'enemy' && isCardPlayable(selectedCard, run.combat)) {
           handlePlaySelectedOrCard(selectedCard.uid, enemy.uid)
+          return
         }
       }
+      recomputeAimArc(effectiveSelectedCardUid ?? effectiveHoveredCardUid, enemy.uid)
     },
-    [selectedCard, run.combat, handlePlaySelectedOrCard]
+    [
+      selectedCard,
+      run.combat,
+      handlePlaySelectedOrCard,
+      recomputeAimArc,
+      effectiveSelectedCardUid,
+      effectiveHoveredCardUid,
+    ]
   )
 
   const handleEndTurn = useCallback(() => {
     if (run.phase !== 'combat' || !run.combat) return
     if (run.combat.pendingSelection !== null) return
+    const prevHp = run.hp
+    const next = endPlayerTurn(run)
+    if (next.hp < prevHp) {
+      triggerCombatFx(
+        {
+          hitEnemyUids: [],
+          damageNumbers: {},
+          slashTargetUids: [],
+          playerShieldPulse: false,
+          playerPowerPulse: false,
+          playerHitFlash: true,
+          exhaustSpark: false,
+          bossKillShake: false,
+        },
+        360
+      )
+    }
     setSelectedCardUid(null)
-    commitRun(endPlayerTurn(run))
-  }, [run, commitRun])
+    setHoveredCardUid(null)
+    setAimArc(null)
+    commitRun(next)
+  }, [run, commitRun, triggerCombatFx])
 
   // Keyboard shortcuts (1-9, Enter, Tab, E/Space, M, D, Esc priority)
   useEffect(() => {
@@ -602,6 +1046,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         }
         if (effectiveSelectedCardUid) {
           setSelectedCardUid(null)
+          setAimArc(null)
           return
         }
         onClose()
@@ -650,6 +1095,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
           const curIdx = alive.findIndex((en) => en.uid === effectiveEnemyUid)
           const nextEnemy = alive[(curIdx + 1) % alive.length]
           setSelectedEnemyUid(nextEnemy.uid)
+          recomputeAimArc(effectiveSelectedCardUid, nextEnemy.uid)
         }
         return
       }
@@ -672,6 +1118,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     inspectedKeyword,
     inspectedRelicId,
     onClose,
+    recomputeAimArc,
     run.combat,
     run.phase,
     selectedCard,
@@ -737,6 +1184,13 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     return null
   }, [activeOverlay, run.deck, run.combat])
 
+  const activeFocusCardIdx = useMemo(() => {
+    if (!run.combat) return -1
+    const focusUid = effectiveSelectedCardUid ?? effectiveHoveredCardUid
+    if (!focusUid) return -1
+    return run.combat.hand.findIndex((c) => c.uid === focusUid)
+  }, [run.combat, effectiveSelectedCardUid, effectiveHoveredCardUid])
+
   return (
     <GameModal
       title="深渊尖塔 · 矩阵爬塔"
@@ -752,7 +1206,13 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       bodyClassName={styles.spireModalBody}
       onClose={onClose}
     >
-      <div className={styles.spireShell} data-phase={run.phase} data-act={run.act}>
+      <div
+        className={classNames(styles.spireShell, {
+          [styles.bossKillShake]: combatFx.bossKillShake,
+        })}
+        data-phase={run.phase}
+        data-act={run.act}
+      >
         {/* Resume Gate if localStorage contains an ongoing run */}
         {showResumeGate && savedPromptRun ? (
           <div className={styles.resumeGate}>
@@ -830,7 +1290,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                       title={`${relic.name}：${relic.description}`}
                       onClick={() => setInspectedRelicId((prev) => (prev === rid ? null : rid))}
                     >
-                      <Sparkles size={11} />
+                      <RelicBadgeArt relicId={relic.id} rarity={relic.rarity} size={17} />
                       <span>{relic.name}</span>
                     </button>
                   )
@@ -902,6 +1362,11 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
               <div className={styles.inspectorBar}>
                 {inspectedRelicId && RELIC_DEFS[inspectedRelicId] && (
                   <div className={styles.inspectorContent}>
+                    <RelicBadgeArt
+                      relicId={RELIC_DEFS[inspectedRelicId].id}
+                      rarity={RELIC_DEFS[inspectedRelicId].rarity}
+                      size={20}
+                    />
                     <strong>遗物 · {RELIC_DEFS[inspectedRelicId].name}</strong>
                     <span>{RELIC_DEFS[inspectedRelicId].description}</span>
                     <button
@@ -954,7 +1419,53 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
 
               {/* 2. COMBAT PHASE */}
               {run.phase === 'combat' && run.combat && (
-                <div className={styles.combatStage}>
+                <div ref={combatStageRef} className={styles.combatStage}>
+                  {/* Dynamic Neon Bézier Aiming Arc Overlay */}
+                  {aimArc && (
+                    <svg className={styles.aimArcOverlay} aria-hidden="true">
+                      <defs>
+                        <linearGradient
+                          id={`${aimSvgUid}-grad`}
+                          x1="0%"
+                          y1="100%"
+                          x2="100%"
+                          y2="0%"
+                        >
+                          <stop offset="0%" stopColor={aimArc.color} stopOpacity="0.25" />
+                          <stop offset="55%" stopColor={aimArc.color} stopOpacity="0.95" />
+                          <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d={`M ${aimArc.fromX} ${aimArc.fromY} Q ${aimArc.ctrlX} ${aimArc.ctrlY} ${aimArc.toX} ${aimArc.toY}`}
+                        fill="none"
+                        stroke={aimArc.color}
+                        strokeOpacity="0.28"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={`M ${aimArc.fromX} ${aimArc.fromY} Q ${aimArc.ctrlX} ${aimArc.ctrlY} ${aimArc.toX} ${aimArc.toY}`}
+                        fill="none"
+                        stroke={`url(#${aimSvgUid}-grad)`}
+                        strokeWidth="2.8"
+                        strokeDasharray="9 6"
+                        strokeLinecap="round"
+                        className={styles.aimArcFlow}
+                      />
+                      <g
+                        transform={`translate(${aimArc.toX} ${aimArc.toY}) rotate(${aimArc.angleDeg})`}
+                      >
+                        <polygon
+                          points="8,0 -7,-6 -4,0 -7,6"
+                          fill="#ffffff"
+                          stroke={aimArc.color}
+                          strokeWidth="1.2"
+                        />
+                      </g>
+                    </svg>
+                  )}
+
                   {/* Combat Tactical Sub-bar */}
                   <div className={styles.combatTelemetryBar}>
                     <div className={styles.telemetryLeft}>
@@ -1014,11 +1525,31 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                   {/* Battlefield: Player vs Enemies */}
                   <div className={styles.arenaRow}>
                     {/* Player Unit Panel */}
-                    <div className={styles.playerUnitCard}>
+                    <div
+                      className={classNames(styles.playerUnitCard, {
+                        [styles.playerArmored]: run.combat.player.block > 0,
+                        [styles.playerHitFlash]: combatFx.playerHitFlash,
+                        [styles.playerShieldRipple]: combatFx.playerShieldPulse,
+                        [styles.playerPowerAura]: combatFx.playerPowerPulse,
+                      })}
+                    >
                       <div className={styles.unitHeader}>
-                        <div>
-                          <span className={styles.unitRole}>潜行终端 · OPERATOR</span>
-                          <h4 className={styles.unitName}>矩阵构筑者</h4>
+                        <div className={styles.unitIdentity}>
+                          <div className={styles.operatorPortraitWrap}>
+                            <PlayerOperatorArt
+                              hasBlock={run.combat.player.block > 0}
+                              isBuffed={
+                                run.combat.player.strength > 0 ||
+                                run.combat.player.dexterity > 0 ||
+                                run.combat.player.doublePlayCharges > 0
+                              }
+                              className={styles.operatorPortraitSvg}
+                            />
+                          </div>
+                          <div>
+                            <span className={styles.unitRole}>潜行终端 · OPERATOR</span>
+                            <h4 className={styles.unitName}>矩阵构筑者</h4>
+                          </div>
                         </div>
                         <div className={styles.energyOrb} aria-label="当前算力">
                           <Zap size={14} />
@@ -1027,19 +1558,43 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         </div>
                       </div>
 
-                      <div className={styles.hpBarWrap}>
-                        <div className={styles.hpTrack}>
-                          <div
-                            className={styles.hpFillPlayer}
-                            style={{
-                              width: `${Math.max(0, Math.min(100, (run.hp / run.maxHp) * 100))}%`,
-                            }}
-                          />
-                        </div>
-                        <span className={styles.hpText}>
-                          HP {run.hp} / {run.maxHp}
-                        </span>
-                      </div>
+                      {/* Dual-Layer Delayed Damage Trail HP Bar + Armored Frame */}
+                      {(() => {
+                        const hpPct = Math.max(0, Math.min(100, (run.hp / run.maxHp) * 100))
+                        const incomingHpLoss = Math.max(0, incomingDamage - run.combat.player.block)
+                        const incomingPct = Math.min(hpPct, (incomingHpLoss / run.maxHp) * 100)
+                        return (
+                          <div className={styles.hpBarWrap}>
+                            <div
+                              className={classNames(styles.hpTrack, {
+                                [styles.hpTrackArmored]: run.combat.player.block > 0,
+                              })}
+                            >
+                              <div className={styles.hpTrail} style={{ width: `${hpPct}%` }} />
+                              <div className={styles.hpFillPlayer} style={{ width: `${hpPct}%` }} />
+                              {incomingPct > 0 && (
+                                <div
+                                  className={styles.hpPreviewLoss}
+                                  style={{
+                                    left: `${Math.max(0, hpPct - incomingPct)}%`,
+                                    width: `${incomingPct}%`,
+                                  }}
+                                />
+                              )}
+                            </div>
+                            <div className={styles.hpTextRow}>
+                              <span className={styles.hpText}>
+                                HP {run.hp} / {run.maxHp}
+                              </span>
+                              {run.combat.player.block > 0 && (
+                                <span className={styles.hpArmorInline}>
+                                  <Shield size={11} /> +{run.combat.player.block}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })()}
 
                       <div className={styles.statusPillRow}>
                         <button
@@ -1126,10 +1681,41 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         const isTarget = effectiveEnemyUid === enemy.uid && alive
                         const intent = computeEnemyIntentPreview(enemy, run.combat!.player)
                         const isLethal = intent.totalDamage > run.combat!.player.block
+                        const isHit = combatFx.hitEnemyUids.includes(enemy.uid)
+                        const hasSlash = combatFx.slashTargetUids.includes(enemy.uid)
+                        const dmgFloat = combatFx.damageNumbers[enemy.uid]
+
+                        // Expected damage preview when hovering/selecting a damage card
+                        const previewDef = previewCard ? getCardDef(previewCard.defId) : null
+                        const isPreviewAffected =
+                          alive &&
+                          previewCard !== null &&
+                          previewDef !== null &&
+                          (previewDef.target === 'all_enemies' ||
+                            (previewDef.target === 'enemy' && activeAimEnemyUid === enemy.uid))
+                        const dmgPreview =
+                          isPreviewAffected && previewCard
+                            ? estimateCardDamageOnEnemy(previewCard, run, enemy)
+                            : null
+
+                        const enemyHpPct = Math.max(
+                          0,
+                          Math.min(100, (enemy.hp / enemy.maxHp) * 100)
+                        )
+                        const previewHpPct =
+                          dmgPreview && dmgPreview.hpDamage > 0
+                            ? Math.min(enemyHpPct, (dmgPreview.hpDamage / enemy.maxHp) * 100)
+                            : 0
+                        const isPredictedKill =
+                          dmgPreview !== null && dmgPreview.hpDamage >= enemy.hp && enemy.hp > 0
 
                         return (
                           <div
                             key={enemy.uid}
+                            ref={(el) => {
+                              if (el) enemyElMapRef.current.set(enemy.uid, el)
+                              else enemyElMapRef.current.delete(enemy.uid)
+                            }}
                             role="button"
                             tabIndex={alive ? 0 : -1}
                             className={classNames(styles.enemyCard, {
@@ -1137,12 +1723,28 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               [styles.enemyCardDead]: !alive,
                               [styles.enemyCardBoss]: enemy.isBoss,
                               [styles.enemyCardElite]: enemy.isElite,
+                              [styles.enemyCardHitFlash]: isHit,
+                              [styles.enemyCardPreviewAim]: isPreviewAffected,
                             })}
                             data-enemy-id={enemy.templateId}
                             data-enemy-boss={enemy.isBoss ? 'true' : 'false'}
                             data-enemy-elite={enemy.isElite ? 'true' : 'false'}
                             data-targeted={isTarget ? 'true' : 'false'}
                             onClick={() => handleEnemyClick(enemy)}
+                            onMouseEnter={() => {
+                              if (!alive) return
+                              setHoveredEnemyUid(enemy.uid)
+                              const aimCard = effectiveSelectedCardUid ?? effectiveHoveredCardUid
+                              if (aimCard) recomputeAimArc(aimCard, enemy.uid)
+                            }}
+                            onMouseLeave={() => {
+                              setHoveredEnemyUid((prev) => (prev === enemy.uid ? null : prev))
+                              if (effectiveSelectedCardUid) {
+                                recomputeAimArc(effectiveSelectedCardUid, effectiveEnemyUid)
+                              } else {
+                                setAimArc(null)
+                              }
+                            }}
                             onKeyDown={(e) => {
                               if ((e.key === 'Enter' || e.key === ' ') && alive) {
                                 e.preventDefault()
@@ -1150,65 +1752,160 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               }
                             }}
                           >
-                            {/* Transparent Real-Time Dynamic Intent Capsule */}
-                            {alive ? (
-                              <div
-                                className={classNames(styles.intentCapsule, {
-                                  [styles.intentAttack]: intent.totalDamage > 0,
-                                  [styles.intentDefend]:
-                                    intent.totalDamage === 0 && intent.blockGain > 0,
-                                  [styles.intentDebuff]:
-                                    intent.totalDamage === 0 && intent.blockGain === 0,
-                                })}
-                                data-intent-kind={intent.kind}
-                                data-intent-lethal={isLethal ? 'true' : 'false'}
+                            {/* Slash Light Trail FX on Attack Hit */}
+                            {hasSlash && (
+                              <svg
+                                key={`slash-${combatFx.seq}`}
+                                className={styles.slashFxSvg}
+                                viewBox="0 0 120 80"
+                                aria-hidden="true"
                               >
-                                <span className={styles.intentLabel}>{intent.label}</span>
-                                {intent.totalDamage > 0 && (
-                                  <span className={styles.intentDmg}>
-                                    <Swords size={12} />
-                                    {intent.hits > 1
-                                      ? `${intent.perHitDamage}×${intent.hits}`
-                                      : `${intent.perHitDamage}`}
-                                  </span>
-                                )}
-                                {intent.tags.map((t) => (
-                                  <span key={t} className={styles.intentTag}>
-                                    {t}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className={styles.intentDead}>已离线</div>
+                                <path
+                                  d="M16 68 Q60 36 106 10"
+                                  stroke="#ffffff"
+                                  strokeWidth="5"
+                                  strokeLinecap="round"
+                                  fill="none"
+                                />
+                                <path
+                                  d="M16 68 Q60 36 106 10"
+                                  stroke="#fb7185"
+                                  strokeWidth="12"
+                                  strokeOpacity="0.45"
+                                  strokeLinecap="round"
+                                  fill="none"
+                                />
+                              </svg>
                             )}
 
-                            <div className={styles.enemyHeader}>
-                              <div>
-                                <span className={styles.unitRole}>{enemy.role}</span>
-                                <h4 className={styles.unitName}>{enemy.name}</h4>
-                              </div>
+                            {/* Floating Damage Burst Number */}
+                            {dmgFloat !== undefined && dmgFloat > 0 && (
+                              <span
+                                key={`dmg-${combatFx.seq}`}
+                                className={styles.floatingDamageNum}
+                                aria-hidden="true"
+                              >
+                                -{dmgFloat}
+                              </span>
+                            )}
+
+                            {/* Top Row: Transparent Real-Time Dynamic Intent Capsule + Target Tag */}
+                            <div className={styles.enemyTopRow}>
+                              {alive ? (
+                                <div
+                                  className={classNames(styles.intentCapsule, {
+                                    [styles.intentAttack]: intent.totalDamage > 0,
+                                    [styles.intentDefend]:
+                                      intent.totalDamage === 0 && intent.blockGain > 0,
+                                    [styles.intentDebuff]:
+                                      intent.totalDamage === 0 && intent.blockGain === 0,
+                                    [styles.intentLethalPulse]: isLethal,
+                                  })}
+                                  data-intent-kind={intent.kind}
+                                  data-intent-lethal={isLethal ? 'true' : 'false'}
+                                >
+                                  <IntentVectorIcon
+                                    kind={intent.kind}
+                                    lethal={isLethal}
+                                    size={14}
+                                  />
+                                  <span className={styles.intentLabel}>{intent.label}</span>
+                                  {intent.totalDamage > 0 && (
+                                    <span className={styles.intentDmg}>
+                                      {intent.hits > 1
+                                        ? `${intent.perHitDamage}×${intent.hits}`
+                                        : `${intent.perHitDamage}`}
+                                    </span>
+                                  )}
+                                  {intent.tags.map((t) => (
+                                    <span key={t} className={styles.intentTag}>
+                                      {t}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className={styles.intentDead}>已离线</div>
+                              )}
                               {isTarget && <span className={styles.targetBadge}>目标</span>}
                             </div>
 
-                            <div className={styles.hpBarWrap}>
-                              <div className={styles.hpTrack}>
-                                <div
-                                  className={styles.hpFillEnemy}
-                                  style={{
-                                    width: `${Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100))}%`,
-                                  }}
+                            {/* Center Visual Stage: Layered Mech Silhouette + Lock-on Reticle */}
+                            <div className={styles.enemyVisualStage}>
+                              {isTarget && alive && (
+                                <span className={styles.targetReticleRing} aria-hidden="true" />
+                              )}
+                              <div
+                                className={classNames(styles.enemySpriteWrap, {
+                                  [styles.enemySpriteFloat]: alive,
+                                })}
+                              >
+                                <EnemySpriteArt
+                                  templateId={enemy.templateId}
+                                  isBoss={enemy.isBoss}
+                                  isElite={enemy.isElite}
+                                  hasBlock={enemy.block > 0}
+                                  isDead={!alive}
+                                  className={styles.enemySpriteSvg}
                                 />
                               </div>
-                              <span className={styles.hpText}>
-                                HP {enemy.hp} / {enemy.maxHp}
-                              </span>
+                              <div className={styles.enemyIdentityCol}>
+                                <span className={styles.unitRole}>{enemy.role}</span>
+                                <h4 className={styles.unitName}>{enemy.name}</h4>
+                              </div>
+                            </div>
+
+                            {/* Dual-Layer Delayed Damage Trail HP Bar + Expected Damage Flash Preview */}
+                            <div className={styles.hpBarWrap}>
+                              <div
+                                className={classNames(styles.hpTrack, {
+                                  [styles.hpTrackArmored]: enemy.block > 0,
+                                })}
+                              >
+                                <div
+                                  className={styles.hpTrail}
+                                  style={{ width: `${enemyHpPct}%` }}
+                                />
+                                <div
+                                  className={styles.hpFillEnemy}
+                                  style={{ width: `${enemyHpPct}%` }}
+                                />
+                                {previewHpPct > 0 && (
+                                  <div
+                                    className={styles.hpPreviewDamage}
+                                    style={{
+                                      left: `${Math.max(0, enemyHpPct - previewHpPct)}%`,
+                                      width: `${previewHpPct}%`,
+                                    }}
+                                  />
+                                )}
+                              </div>
+                              <div className={styles.hpTextRow}>
+                                <span className={styles.hpText}>
+                                  HP {enemy.hp} / {enemy.maxHp}
+                                </span>
+                                {dmgPreview && dmgPreview.totalRaw > 0 && (
+                                  <span
+                                    className={classNames(styles.hpPreviewTag, {
+                                      [styles.hpPreviewKill]: isPredictedKill,
+                                    })}
+                                  >
+                                    {isPredictedKill
+                                      ? '斩杀!'
+                                      : `预计 -${dmgPreview.totalRaw}${dmgPreview.blockDamage > 0 ? ` (破甲${dmgPreview.blockDamage})` : ''}`}
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             <div className={styles.statusPillRow}>
                               {enemy.block > 0 && (
                                 <button
                                   type="button"
-                                  className={classNames(styles.statusPill, styles.statusBlock)}
+                                  className={classNames(styles.statusPill, styles.statusBlock, {
+                                    [styles.statusBlockChipPreview]: Boolean(
+                                      dmgPreview && dmgPreview.blockDamage > 0
+                                    ),
+                                  })}
                                   onClick={(e) => {
                                     e.stopPropagation()
                                     setInspectedKeyword('block')
@@ -1329,7 +2026,10 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         <button
                           type="button"
                           className={styles.cancelSelectBtn}
-                          onClick={() => setSelectedCardUid(null)}
+                          onClick={() => {
+                            setSelectedCardUid(null)
+                            setAimArc(null)
+                          }}
                         >
                           取消
                         </button>
@@ -1337,7 +2037,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                     </div>
                   )}
 
-                  {/* Hand Dock + Piles + End Turn */}
+                  {/* Hand Dock + Fanned Hand + Piles + End Turn */}
                   <div className={styles.handDock}>
                     <div className={styles.pileColumn}>
                       <button
@@ -1351,23 +2051,68 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                       </button>
                     </div>
 
-                    <div className={styles.handTray} aria-label="当前手牌">
+                    <div
+                      className={classNames(styles.handTray, {
+                        [styles.handTrayDense]: run.combat.hand.length >= 6,
+                      })}
+                      aria-label="当前手牌"
+                    >
                       {run.combat.hand.length === 0 ? (
                         <div className={styles.emptyHandMsg}>手牌已打空 · 点击结束回合</div>
                       ) : (
-                        run.combat.hand.map((card, idx) => (
-                          <CardTile
-                            key={card.uid}
-                            card={card}
-                            combat={run.combat}
-                            targetEnemy={targetedEnemy}
-                            playable={isCardPlayable(card, run.combat!)}
-                            selected={effectiveSelectedCardUid === card.uid}
-                            hotkey={idx < 9 ? idx + 1 : undefined}
-                            onClick={() => handleCardClick(card)}
-                            onKeywordClick={(kw) => setInspectedKeyword(kw)}
-                          />
-                        ))
+                        run.combat.hand.map((card, idx) => {
+                          const total = run.combat!.hand.length
+                          const mid = (total - 1) / 2
+                          const offset = idx - mid
+                          const maxAngle = total <= 3 ? 3.5 : total <= 6 ? 2.8 : 2.1
+                          const fanAngle = Math.max(-10, Math.min(10, offset * maxAngle))
+                          const fanY = Math.min(18, Math.abs(offset) * Math.abs(offset) * 1.4)
+                          let fanShift = 0
+                          if (activeFocusCardIdx >= 0 && activeFocusCardIdx !== idx) {
+                            const dist = idx - activeFocusCardIdx
+                            if (Math.abs(dist) === 1) fanShift = dist > 0 ? 18 : -18
+                            else if (Math.abs(dist) === 2) fanShift = dist > 0 ? 8 : -8
+                          }
+
+                          const fanStyle = {
+                            '--fan-angle': `${fanAngle.toFixed(2)}deg`,
+                            '--fan-y': `${fanY.toFixed(1)}px`,
+                            '--fan-shift': `${fanShift}px`,
+                            '--fan-z': idx + 2,
+                          } as React.CSSProperties
+
+                          return (
+                            <CardTile
+                              key={card.uid}
+                              card={card}
+                              combat={run.combat}
+                              targetEnemy={targetedEnemy}
+                              playable={isCardPlayable(card, run.combat!)}
+                              selected={effectiveSelectedCardUid === card.uid}
+                              hotkey={idx < 9 ? idx + 1 : undefined}
+                              inHand
+                              style={fanStyle}
+                              buttonRef={(el) => {
+                                if (el) cardElMapRef.current.set(card.uid, el)
+                                else cardElMapRef.current.delete(card.uid)
+                              }}
+                              onClick={() => handleCardClick(card)}
+                              onMouseEnter={() => {
+                                setHoveredCardUid(card.uid)
+                                if (!effectiveSelectedCardUid) {
+                                  recomputeAimArc(card.uid, activeAimEnemyUid)
+                                }
+                              }}
+                              onMouseLeave={() => {
+                                setHoveredCardUid((prev) => (prev === card.uid ? null : prev))
+                                if (!effectiveSelectedCardUid) {
+                                  setAimArc(null)
+                                }
+                              }}
+                              onKeywordClick={(kw) => setInspectedKeyword(kw)}
+                            />
+                          )
+                        })
                       )}
                     </div>
 
@@ -1391,7 +2136,9 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         </button>
                         <button
                           type="button"
-                          className={styles.pileMiniBtn}
+                          className={classNames(styles.pileMiniBtn, {
+                            [styles.exhaustSparkBtn]: combatFx.exhaustSpark,
+                          })}
                           onClick={() => setActiveOverlay('exhaust')}
                         >
                           消耗 {run.combat.exhaustPile.length}
@@ -1441,9 +2188,14 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                           type="button"
                           disabled={run.reward.relicClaimed}
                           className={styles.rewardPillBtn}
+                          data-relic-id={run.reward.relicOffer.id}
                           onClick={() => commitRun(claimRewardRelic(run))}
                         >
-                          <Sparkles size={15} />
+                          <RelicBadgeArt
+                            relicId={run.reward.relicOffer.id}
+                            rarity={run.reward.relicOffer.rarity}
+                            size={20}
+                          />
                           <span>
                             {run.reward.relicClaimed
                               ? `已装备：${run.reward.relicOffer.name}`
@@ -1488,8 +2240,13 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               data-archetype={relic.archetype}
                               onClick={() => commitRun(pickBossRelic(run, relic.id))}
                             >
-                              <strong>{relic.name}</strong>
-                              <span className={styles.bossRelicShort}>{relic.shortEffect}</span>
+                              <div className={styles.bossRelicHead}>
+                                <RelicBadgeArt relicId={relic.id} rarity={relic.rarity} size={28} />
+                                <div>
+                                  <strong>{relic.name}</strong>
+                                  <span className={styles.bossRelicShort}>{relic.shortEffect}</span>
+                                </div>
+                              </div>
                               <p>{relic.description}</p>
                             </button>
                           ))}
@@ -1606,9 +2363,12 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               data-rarity={relic.rarity}
                               onClick={() => commitRun(buyShopRelic(run, ro.relicId))}
                             >
-                              <div>
-                                <strong>{relic.name}</strong>
-                                <span>{relic.shortEffect}</span>
+                              <div className={styles.shopRelicLead}>
+                                <RelicBadgeArt relicId={relic.id} rarity={relic.rarity} size={24} />
+                                <div>
+                                  <strong>{relic.name}</strong>
+                                  <span>{relic.shortEffect}</span>
+                                </div>
                               </div>
                               <span className={styles.shopPriceTag}>
                                 {ro.sold ? '已售' : `${ro.price}G`}
