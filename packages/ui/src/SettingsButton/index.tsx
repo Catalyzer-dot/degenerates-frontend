@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '@degenerates/auth'
 import styles from './index.module.scss'
@@ -15,10 +15,16 @@ function SettingsButton({ children, onClose }: SettingsButtonProps) {
   const showOnlineDot = isAuthenticated && Boolean(user)
   const triggerTitle = showOnlineDot && user ? `设置（已登录：${user.username}）` : '设置'
 
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
   const handleClose = useCallback(() => {
     setOpen(false)
-    onClose?.()
-  }, [onClose])
+    onCloseRef.current?.()
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -27,6 +33,7 @@ function SettingsButton({ children, onClose }: SettingsButtonProps) {
     document.body.style.overflow = 'hidden'
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return
       if (event.key === 'Escape') {
         handleClose()
       }

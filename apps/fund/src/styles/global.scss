@@ -1,32 +1,27 @@
 /* Fund Tracker · 精密暗黑金融看板 · 全局样式 */
 :root {
-  --bg: #090b0f;
+  --dg-brand-accent: #6ec6ff;
+
+  --bg: var(--dg-bg-base);
   --bg-elevated: #0f1218;
-  --bg-card: #12161e;
-  --bg-card-soft: #161b25;
-  --bg-hover: #1a212d;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
+  --bg-card: var(--dg-bg-surface);
+  --bg-card-soft: var(--dg-bg-elevated);
+  --bg-hover: var(--dg-bg-hover);
+  --line: var(--dg-border-subtle);
+  --line-strong: var(--dg-border-strong);
   --line-soft: rgba(255, 255, 255, 0.06);
-  --text: #f1f5f9;
-  --muted: #8b98a8;
+  --text: var(--dg-text-primary);
+  --muted: var(--dg-text-secondary);
   --muted-strong: #cbd5e1;
   --green: #2fd17c;
   --red: #ff6b63;
-  --accent: #6ec6ff;
+  --accent: var(--dg-brand-accent);
   --accent-strong: #94d7ff;
   --amber: #f4c95d;
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.32);
-  --font-sans:
-    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'PingFang SC',
-    'Microsoft YaHei', sans-serif;
-  --mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
-    monospace;
-  --font-mono: var(--mono);
-  --ui-trigger-bg: #141821;
-  --ui-trigger-border: rgba(255, 255, 255, 0.1);
-  --ui-trigger-hover-bg: #1c222e;
+  --shadow-card: var(--dg-specular-top), 0 12px 32px rgba(0, 0, 0, 0.32);
+  --font-sans: var(--dg-font-sans);
+  --mono: var(--dg-font-mono);
+  --font-mono: var(--dg-font-mono);
   --header-h: 64px; /* JS will override with actual measured height */
 }
 

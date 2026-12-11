@@ -1,17 +1,18 @@
 .trigger {
   position: relative;
-  background: var(--ui-trigger-bg, #14161b);
-  border: 1px solid var(--ui-trigger-border, rgba(255, 255, 255, 0.1));
-  border-radius: 9px;
+  background: var(--ui-trigger-bg, var(--dg-bg-surface, #12141a));
+  border: 1px solid var(--ui-trigger-border, var(--dg-border-subtle, rgba(255, 255, 255, 0.08)));
+  border-radius: var(--dg-radius-sm, 8px);
   width: 36px;
   height: 36px;
   padding: 0;
-  color: var(--ui-trigger-color, #94a3b8);
+  color: var(--ui-trigger-color, var(--dg-text-secondary, #94a3b8));
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: var(--dg-specular-top, inset 0 1px 0 rgba(255, 255, 255, 0.06));
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease,
@@ -19,13 +20,13 @@
     box-shadow 0.18s ease;
 
   &:hover {
-    color: #f8fafc;
-    background: var(--ui-trigger-hover-bg, #1c1f27);
-    border-color: rgba(255, 255, 255, 0.18);
+    color: var(--dg-text-primary, #f3f4f6);
+    background: var(--ui-trigger-hover-bg, var(--dg-bg-hover, #1c202a));
+    border-color: var(--dg-border-strong, rgba(255, 255, 255, 0.15));
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(94, 106, 210, 0.75);
+    outline: 2px solid var(--dg-brand-accent, #5e6ad2);
     outline-offset: 2px;
   }
 }
@@ -37,9 +38,9 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #22c55e;
+  background: var(--dg-status-online, #22c55e);
   box-shadow:
-    0 0 0 2px var(--ui-trigger-bg, #14161b),
+    0 0 0 2px var(--ui-trigger-bg, var(--dg-bg-surface, #12141a)),
     0 0 6px rgba(34, 197, 94, 0.55);
   pointer-events: none;
 }
@@ -47,7 +48,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(4, 5, 8, 0.72);
+  background: var(--dg-bg-overlay, rgba(4, 5, 8, 0.74));
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -58,18 +59,18 @@
 }
 
 .modal {
-  background: #121418;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
+  background: var(--dg-bg-surface, #12141a);
+  border: 1px solid var(--dg-border-strong, rgba(255, 255, 255, 0.15));
+  border-radius: var(--dg-radius-lg, 16px);
   padding: 24px;
   max-width: 520px;
   width: 100%;
   max-height: 86vh;
   overflow-y: auto;
   position: relative;
-  color: #f1f5f9;
+  color: var(--dg-text-primary, #f3f4f6);
   font-family: var(
-    --font-sans,
+    --dg-font-sans,
     'Inter',
     -apple-system,
     BlinkMacSystemFont,
@@ -77,14 +78,14 @@
     sans-serif
   );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    var(--dg-specular-top, inset 0 1px 0 rgba(255, 255, 255, 0.06)),
     0 24px 64px rgba(0, 0, 0, 0.65);
   animation: modalEnter 180ms cubic-bezier(0.16, 1, 0.3, 1);
 
   @media (max-width: 480px) {
     padding: 20px 18px;
     max-height: 92vh;
-    border-radius: 12px;
+    border-radius: var(--dg-radius-md, 12px);
   }
 }
 
@@ -100,11 +101,11 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--dg-radius-sm, 8px);
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
-  color: #94a3b8;
+  color: var(--dg-text-secondary, #94a3b8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -115,22 +116,22 @@
     color 0.16s ease;
 
   &:hover {
-    color: #f8fafc;
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--dg-text-primary, #f3f4f6);
+    background: var(--dg-bg-hover, #1c202a);
+    border-color: var(--dg-border-subtle, rgba(255, 255, 255, 0.08));
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(94, 106, 210, 0.75);
+    outline: 2px solid var(--dg-brand-accent, #5e6ad2);
     outline-offset: 2px;
   }
 }
 
 .title {
   margin: 0;
-  color: #f8fafc;
+  color: var(--dg-text-primary, #f3f4f6);
   font-family: var(
-    --font-sans,
+    --dg-font-sans,
     'Inter',
     -apple-system,
     BlinkMacSystemFont,
@@ -156,9 +157,9 @@
 }
 
 .sectionTitle {
-  color: #f1f5f9;
+  color: var(--dg-text-primary, #f3f4f6);
   font-family: var(
-    --font-sans,
+    --dg-font-sans,
     'Inter',
     -apple-system,
     BlinkMacSystemFont,

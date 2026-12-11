@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react'
-import { LoginButton, SettingsButton } from '@degenerates/ui'
+import { AppHeader, LoginButton, SettingsButton, type SiteAppItem } from '@degenerates/ui'
 import { NetworkToolsZone } from './components/NetworkToolsZone'
 import { NETWORK_TOOLS_SECTION } from './data/networkTools'
 import {
@@ -23,23 +23,6 @@ function resolveHref(path: string): string {
   return path
 }
 
-function BackArrowIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
-    </svg>
-  )
-}
-
 const apps = [
   {
     title: 'Game Gallery',
@@ -58,7 +41,7 @@ const apps = [
         <path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" />
       </svg>
     ),
-    color: '#818cf8',
+    color: '#8b5cf6',
     isSubpage: false,
   },
   {
@@ -79,7 +62,7 @@ const apps = [
         <path d="m19 9-5 5-4-4-3 3" />
       </svg>
     ),
-    color: '#34d399',
+    color: '#6ec6ff',
     isSubpage: false,
   },
   {
@@ -139,34 +122,31 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }
 
+  const handleNavigateApp = (item: SiteAppItem, event: MouseEvent<HTMLAnchorElement>) => {
+    if (item.id === 'home') {
+      navigateTo(HOME_PATH, event)
+      return
+    }
+    if (item.id === 'network-tools') {
+      navigateTo(NETWORK_TOOLS_PATH, event)
+    }
+  }
+
   return (
     <div className={`page${isSubpage ? ' page-subpage' : ''}`}>
-      <header className="site-topbar">
-        <div className="site-topbar-inner">
-          <div className="site-topbar-left">
-            {isSubpage && (
-              <>
-                <a
-                  href={HOME_PATH}
-                  className="topbar-back-link"
-                  onClick={(event) => navigateTo(HOME_PATH, event)}
-                >
-                  <BackArrowIcon />
-                  <span>返回首页</span>
-                </a>
-                <span className="topbar-divider" aria-hidden="true" />
-                <span className="topbar-brand">Degenerates</span>
-              </>
-            )}
-          </div>
-
-          <div className="site-topbar-right">
-            <SettingsButton>
-              <LoginButton mode="full" />
-            </SettingsButton>
-          </div>
-        </div>
-      </header>
+      <AppHeader
+        variant={isSubpage ? 'app' : 'portal'}
+        currentApp={isSubpage ? 'network-tools' : 'home'}
+        maxWidth={isSubpage ? 808 : 1008}
+        lang={isSubpage ? 'zh-CN' : undefined}
+        onNavigateHome={(event) => navigateTo(HOME_PATH, event)}
+        onNavigateApp={handleNavigateApp}
+        settingsSlot={
+          <SettingsButton>
+            <LoginButton mode="full" />
+          </SettingsButton>
+        }
+      />
 
       {isSubpage ? (
         <main className="subpage-content">

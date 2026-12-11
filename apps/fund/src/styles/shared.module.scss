@@ -5,78 +5,47 @@
   flex-direction: column;
 }
 
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 200;
-  width: 100%;
-  border-bottom: 1px solid var(--line-soft);
-  background: rgba(9, 11, 15, 0.88);
-  backdrop-filter: blur(18px);
-  transition: transform 0.28s ease;
-}
-
-.headerInner {
-  width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 13px 28px;
-}
-
-.brandGroup {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex-shrink: 0;
-
-  h1 {
-    font-size: 18px;
-    font-weight: 650;
-    margin: 0;
-    letter-spacing: -0.02em;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-.brandGroupDetail {
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.homeLink {
+.headerPillLink {
+  border: 1px solid var(--line);
+  border-radius: var(--dg-radius-sm, 8px);
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 12px;
+  font-family: var(--mono);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.03);
   white-space: nowrap;
   flex-shrink: 0;
+  height: 34px;
 
   &:hover {
-    color: var(--text);
-    border-color: var(--line-strong);
-    background: rgba(255, 255, 255, 0.06);
+    color: var(--accent-strong);
+    border-color: rgba(110, 198, 255, 0.5);
+    background: rgba(110, 198, 255, 0.08);
+    text-decoration: none;
   }
 }
 
-.brandSep {
-  color: rgba(255, 255, 255, 0.2);
-  font-size: 14px;
-  user-select: none;
-  flex-shrink: 0;
+.detailBreadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.detailTitle {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.015em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .meta {
@@ -91,13 +60,14 @@
   > a,
   > span {
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--dg-radius-sm, 8px);
     padding: 5px 10px;
     background: rgba(255, 255, 255, 0.03);
     display: inline-flex;
     align-items: center;
     gap: 4px;
     white-space: nowrap;
+    height: 34px;
   }
 
   > a:hover {
@@ -105,10 +75,6 @@
     background: rgba(110, 198, 255, 0.08);
     text-decoration: none;
   }
-}
-
-.headerHidden {
-  transform: translateY(-100%);
 }
 
 .section {
@@ -119,7 +85,7 @@
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
-  padding: 24px 28px 48px;
+  padding: 24px 24px 48px;
   flex: 1;
 }
 
@@ -337,7 +303,7 @@
   padding: 18px 24px;
   border-top: 1px solid var(--line-soft);
   text-align: center;
-  color: var(--muted);
+  color: var(--dg-text-muted);
   font-size: 12px;
 }
 
@@ -348,12 +314,13 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--muted-strong);
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 5px 9px;
+  border-radius: var(--dg-radius-sm, 8px);
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.03);
   white-space: nowrap;
   flex-shrink: 0;
+  height: 30px;
 
   &:hover {
     color: var(--text);
@@ -363,43 +330,30 @@
   }
 }
 
-@media (max-width: 700px) {
-  .headerInner {
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 12px 14px;
-  }
-
-  .brandGroup {
-    gap: 6px;
-
-    h1 {
-      font-size: 16px;
-    }
-  }
-
-  .brandGroupDetail {
-    width: 100%;
-  }
-
-  .homeLink {
-    padding: 3px 7px;
+@media (max-width: 768px) {
+  .headerPillLink {
+    height: 32px;
+    padding: 4px 8px;
     font-size: 11px;
   }
 
+  .detailTitle {
+    font-size: 14px;
+  }
+
   .meta {
-    margin-left: auto;
     gap: 6px;
 
     > a,
     > span {
+      height: 30px;
       padding: 4px 8px;
       font-size: 11px;
     }
   }
 
   .main {
-    padding: 16px 14px 32px;
+    padding: 16px 16px 32px;
   }
 
   .card {
@@ -414,8 +368,8 @@
   }
 
   .ghostBtn {
-    min-height: 36px;
-    padding: 6px 12px;
+    min-height: 32px;
+    padding: 5px 10px;
   }
 
   .dataTable {
