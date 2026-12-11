@@ -143,7 +143,7 @@ const EMPTY_FX: CombatJuiceFx = {
 }
 
 const GAME_HINTS: readonly GameModalHint[] = [
-  { keys: ['1-9'], label: '选牌/双击出牌' },
+  { keys: ['1-9', '0'], label: '选牌/双击出牌' },
   { keys: ['E', 'Space'], label: '结束回合' },
   { keys: ['Tab'], label: '切换目标' },
   { keys: ['M'], label: '查看路线' },
@@ -192,6 +192,21 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function isInteractiveFocusTarget(node: EventTarget | Element | null): boolean {
+  if (!(node instanceof Element)) return false
+  const tag = node.tagName
+  if (
+    tag === 'BUTTON' ||
+    tag === 'INPUT' ||
+    tag === 'SELECT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'A'
+  ) {
+    return true
+  }
+  return node.closest('button, [role="button"]') !== null
+}
+
 /** Estimate direct damage (block + HP) a card will deal to a target enemy for live HP-bar preview */
 function estimateCardDamageOnEnemy(
   card: CardInstance,
@@ -203,90 +218,134 @@ function estimateCardDamageOnEnemy(
     return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
   }
   const def = getCardDef(card.defId)
+  if (!def) {
+    return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
+  }
   const p = combat.player
   const u = card.upgraded
-  const atk = (base: number) => calculateAttackDamage(base, p.strength, p.weak, enemy.vulnerable)
 
   let plays = 1
   if ((def.type === 'attack' || def.type === 'skill') && p.doublePlayCharges > 0) {
     plays += 1
-  } else if (
+  }
+  if (
     hasRelic(run, 'dual_coprocessor') &&
     !p.firstTwoCostUsedThisTurn &&
-    getEffectiveCardCost(card) >= 2
+    getEffectiveCardCost(card) >= 2 &&
+    def.type !== 'status'
   ) {
     plays += 1
   }
 
-  let perHit = 0
-  let hits = 0
-  let isTrueDamage = false
+  // Piercing virus detonation (ignores block, does not trigger reactive armor)
+  if (def.id === 'kernel_detonate') {
+    const bioBonus = hasRelic(run, 'bio_amplifier') ? 1 : 0
+    let simVirus = enemy.virus
+    let simHp = enemy.hp
+    let totalRaw = 0
+    let hpDamage = 0
 
-  switch (def.id) {
-    case 'pulse_strike':
-      perHit = atk(u ? 9 : 6)
-      hits = 1
-      break
-    case 'armor_breaker':
-      perHit = atk(u ? 10 : 8)
-      hits = 1
-      break
-    case 'swift_thrust':
-      perHit = atk(u ? 6 : 4)
-      hits = 1
-      break
-    case 'pulse_burst':
-      perHit = atk(3)
-      hits = u ? 4 : 3
-      break
-    case 'echo_blade': {
-      const bonus = p.cardsPlayedThisTurn * (u ? 6 : 4)
-      perHit = atk((u ? 6 : 5) + bonus)
-      hits = 1
-      break
+    for (let playIdx = 0; playIdx < plays; playIdx++) {
+      if (simHp <= 0) break
+      if (u) {
+        simVirus += 3 + bioBonus
+      }
+      if (simVirus > 0) {
+        totalRaw += simVirus
+        const dealt = Math.min(simHp, simVirus)
+        hpDamage += dealt
+        simHp -= dealt
+      }
     }
-    case 'blade_storm':
-      perHit = atk(5)
-      hits = u ? 3 : 2
-      break
-    case 'hyper_execution':
-      perHit = atk(u ? 5 : 4)
-      hits = 4
-      break
-    case 'shield_slam':
-      perHit = atk(p.block)
-      hits = 1
-      break
-    case 'corrupt_strike':
-      perHit = atk(u ? 7 : 5)
-      hits = 1
-      break
-    case 'kernel_detonate': {
-      isTrueDamage = true
-      const virusStack = enemy.virus + (u ? 3 : 0)
-      perHit = virusStack
-      hits = 1
-      break
-    }
-    default:
-      return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
-  }
 
-  const totalRaw = perHit * hits * plays
-  if (totalRaw <= 0) return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage }
-
-  if (isTrueDamage) {
     return {
       totalRaw,
-      hpDamage: Math.min(enemy.hp, totalRaw),
+      hpDamage,
       blockDamage: 0,
       isTrueDamage: true,
     }
   }
 
-  const blockDamage = Math.min(enemy.block, totalRaw)
-  const overflow = Math.max(0, totalRaw - enemy.block)
-  const hpDamage = Math.min(enemy.hp, overflow)
+  let baseDamage = 0
+  let hits = 0
+  let appliesVulnAfterPlay = 0
+
+  switch (def.id) {
+    case 'pulse_strike':
+      baseDamage = u ? 9 : 6
+      hits = 1
+      break
+    case 'armor_breaker':
+      baseDamage = u ? 10 : 8
+      hits = 1
+      appliesVulnAfterPlay = u ? 3 : 2
+      break
+    case 'swift_thrust':
+      baseDamage = u ? 6 : 4
+      hits = 1
+      break
+    case 'pulse_burst':
+      baseDamage = 3
+      hits = u ? 4 : 3
+      break
+    case 'echo_blade': {
+      const bonus = p.cardsPlayedThisTurn * (u ? 6 : 4)
+      baseDamage = (u ? 6 : 5) + bonus
+      hits = 1
+      break
+    }
+    case 'blade_storm':
+      baseDamage = 5
+      hits = u ? 3 : 2
+      break
+    case 'hyper_execution':
+      baseDamage = u ? 5 : 4
+      hits = 4
+      break
+    case 'shield_slam':
+      baseDamage = p.block
+      hits = 1
+      break
+    case 'corrupt_strike':
+      baseDamage = u ? 7 : 5
+      hits = 1
+      break
+    default:
+      return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
+  }
+
+  let simBlock = enemy.block
+  let simHp = enemy.hp
+  let simVuln = enemy.vulnerable
+  let totalRaw = 0
+  let hpDamage = 0
+  let blockDamage = 0
+
+  for (let playIdx = 0; playIdx < plays; playIdx++) {
+    if (simHp <= 0) break
+    const perHit = calculateAttackDamage(baseDamage, p.strength, p.weak, simVuln)
+    for (let hitIdx = 0; hitIdx < hits; hitIdx++) {
+      if (simHp <= 0) break
+      if (perHit > 0) {
+        totalRaw += perHit
+        const absorbed = Math.min(simBlock, perHit)
+        simBlock -= absorbed
+        blockDamage += absorbed
+        const overflow = perHit - absorbed
+        const dealtHp = Math.min(simHp, overflow)
+        simHp -= dealtHp
+        hpDamage += dealtHp
+      }
+      // Reactive armor adds block after each survived attack hit for subsequent hits
+      if (simHp > 0 && enemy.reactiveArmor > 0) {
+        simBlock += enemy.reactiveArmor
+      }
+    }
+    if (simHp > 0 && appliesVulnAfterPlay > 0) {
+      simVuln += appliesVulnAfterPlay
+    }
+  }
+
   return { totalRaw, hpDamage, blockDamage, isTrueDamage: false }
 }
 
@@ -321,7 +380,6 @@ interface CardTileProps {
   onClick?: () => void
   onMouseEnter?: () => void
   onMouseLeave?: () => void
-  onKeywordClick?: (kw: KeywordId) => void
 }
 
 const CardTile: React.FC<CardTileProps> = ({
@@ -340,9 +398,9 @@ const CardTile: React.FC<CardTileProps> = ({
   onClick,
   onMouseEnter,
   onMouseLeave,
-  onKeywordClick,
 }) => {
   const def = getCardDef(card.defId)
+  if (!def) return null
   const cost = getEffectiveCardCost(card)
   const desc = formatCardLiveDescription(card, combat, targetEnemy)
   const flags: string[] = []
@@ -430,21 +488,15 @@ const CardTile: React.FC<CardTileProps> = ({
               {flag}
             </span>
           ))}
-          {onKeywordClick &&
-            def.keywords.slice(0, 2).map((kw) => (
-              <span
-                key={kw}
-                role="button"
-                tabIndex={-1}
-                className={styles.cardKeywordPill}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onKeywordClick(kw)
-                }}
-              >
-                {KEYWORD_GLOSSARY[kw].short}
+          {def.keywords.slice(0, 2).map((kw) => {
+            const kwInfo = KEYWORD_GLOSSARY[kw]
+            if (!kwInfo) return null
+            return (
+              <span key={kw} className={styles.cardKeywordPill}>
+                {kwInfo.short}
               </span>
-            ))}
+            )
+          })}
         </div>
       )}
 
@@ -709,20 +761,80 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
   const [upgradePreviewUid, setUpgradePreviewUid] = useState<string | null>(null)
   const [aimArc, setAimArc] = useState<AimArcGeometry | null>(null)
   const [combatFx, setCombatFx] = useState<CombatJuiceFx>(EMPTY_FX)
+  const [confirmRestart, setConfirmRestart] = useState(false)
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }))
+  const [handTrayWidth, setHandTrayWidth] = useState<number>(0)
 
   const lastRecordedScoreRef = useRef<number>(highScore)
   const combatStageRef = useRef<HTMLDivElement | null>(null)
+  const arenaRowRef = useRef<HTMLDivElement | null>(null)
+  const handTrayRef = useRef<HTMLDivElement | null>(null)
   const cardElMapRef = useRef<Map<string, HTMLButtonElement>>(new Map())
   const enemyElMapRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const fxTimerRef = useRef<number | null>(null)
+  const restartConfirmTimerRef = useRef<number | null>(null)
+  const aimRafRef = useRef<number | null>(null)
+
+  const clearRestartConfirm = useCallback(() => {
+    if (restartConfirmTimerRef.current !== null) {
+      window.clearTimeout(restartConfirmTimerRef.current)
+      restartConfirmTimerRef.current = null
+    }
+    setConfirmRestart(false)
+  }, [])
 
   useEffect(() => {
     return () => {
       if (fxTimerRef.current !== null) {
         window.clearTimeout(fxTimerRef.current)
       }
+      if (restartConfirmTimerRef.current !== null) {
+        window.clearTimeout(restartConfirmTimerRef.current)
+      }
+      if (aimRafRef.current !== null) {
+        window.cancelAnimationFrame(aimRafRef.current)
+      }
     }
   }, [])
+
+  // Track viewport size to suppress desktop hints bar on narrow/short screens
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const updateViewport = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight })
+    }
+    window.addEventListener('resize', updateViewport)
+    window.addEventListener('orientationchange', updateViewport)
+    return () => {
+      window.removeEventListener('resize', updateViewport)
+      window.removeEventListener('orientationchange', updateViewport)
+    }
+  }, [])
+
+  // Measure handTray available width for dynamic --hand-overlap calculation
+  useEffect(() => {
+    if (showResumeGate || run.phase !== 'combat') return
+    const el = handTrayRef.current
+    if (!el) return
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        const width = entries[0]?.contentRect.width
+        if (typeof width === 'number' && width > 0) {
+          setHandTrayWidth(Math.round(width))
+        }
+      })
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      const width = el.getBoundingClientRect().width
+      if (width > 0) setHandTrayWidth(Math.round(width))
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [run.phase, showResumeGate])
 
   const triggerCombatFx = useCallback((nextFx: Omit<CombatJuiceFx, 'seq'>, durationMs = 460) => {
     if (prefersReducedMotion()) return
@@ -737,24 +849,31 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
   }, [])
 
   // Commit state transition + persist auto-save & update high score safely
-  const commitRun = useCallback((nextRun: RunState) => {
-    setRun(nextRun)
-    saveRunState(nextRun)
-
-    const currentScore = computeRunScore(nextRun)
-    if (
-      (nextRun.phase === 'victory' || nextRun.phase === 'defeat' || nextRun.phase === 'reward') &&
-      currentScore > lastRecordedScoreRef.current
-    ) {
-      const stored = writeMiniGameHighScore('spire', currentScore)
-      if (stored !== null) {
-        lastRecordedScoreRef.current = stored
-        setHighScore(stored)
+  const commitRun = useCallback(
+    (nextRun: RunState) => {
+      if (restartConfirmTimerRef.current !== null) {
+        clearRestartConfirm()
       }
-    }
-  }, [])
+      setRun(nextRun)
+      saveRunState(nextRun)
+
+      const currentScore = computeRunScore(nextRun)
+      if (
+        (nextRun.phase === 'victory' || nextRun.phase === 'defeat' || nextRun.phase === 'reward') &&
+        currentScore > lastRecordedScoreRef.current
+      ) {
+        const stored = writeMiniGameHighScore('spire', currentScore)
+        if (stored !== null) {
+          lastRecordedScoreRef.current = stored
+          setHighScore(stored)
+        }
+      }
+    },
+    [clearRestartConfirm]
+  )
 
   const handleStartFreshRun = useCallback(() => {
+    clearRestartConfirm()
     clearSavedRunState()
     const fresh = createNewRun()
     setSavedPromptRun(null)
@@ -770,14 +889,30 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     setInspectedRelicId(null)
     setUpgradePreviewUid(null)
     commitRun(fresh)
-  }, [commitRun])
+  }, [clearRestartConfirm, commitRun])
+
+  const handleHeaderRestartClick = useCallback(() => {
+    if (confirmRestart) {
+      handleStartFreshRun()
+      return
+    }
+    setConfirmRestart(true)
+    if (restartConfirmTimerRef.current !== null) {
+      window.clearTimeout(restartConfirmTimerRef.current)
+    }
+    restartConfirmTimerRef.current = window.setTimeout(() => {
+      restartConfirmTimerRef.current = null
+      setConfirmRestart(false)
+    }, 3000)
+  }, [confirmRestart, handleStartFreshRun])
 
   const handleResumeSavedRun = useCallback(() => {
+    clearRestartConfirm()
     if (savedPromptRun) {
       setRun(savedPromptRun)
     }
     setShowResumeGate(false)
-  }, [savedPromptRun])
+  }, [clearRestartConfirm, savedPromptRun])
 
   // Derive valid enemy target cleanly without effect-driven setState
   const effectiveEnemyUid = useMemo(() => {
@@ -840,7 +975,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         return
       }
       const def = getCardDef(card.defId)
-      if (def.target !== 'enemy') {
+      if (!def || def.target !== 'enemy') {
         setAimArc(null)
         return
       }
@@ -854,6 +989,18 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       const stageRect = stageEl.getBoundingClientRect()
       const cardRect = cardEl.getBoundingClientRect()
       const enemyRect = enemyEl.getBoundingClientRect()
+
+      // Hide aiming arc if the card is scrolled horizontally outside the visible handTray viewport
+      const trayEl = handTrayRef.current
+      if (trayEl) {
+        const trayRect = trayEl.getBoundingClientRect()
+        const visibleLeft = Math.max(cardRect.left, trayRect.left)
+        const visibleRight = Math.min(cardRect.right, trayRect.right)
+        if (visibleRight - visibleLeft < Math.min(24, cardRect.width * 0.25)) {
+          setAimArc(null)
+          return
+        }
+      }
 
       const fromX = cardRect.left + cardRect.width / 2 - stageRect.left
       const fromY = cardRect.top + 8 - stageRect.top
@@ -870,15 +1017,58 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     [run.combat, run.phase]
   )
 
-  // Keep aiming arc synced on window resize
+  // Keep aiming arc synced on resize, hand/arena/stage scroll (rAF-throttled), and card lift transitionend
   useEffect(() => {
-    const onResize = () => {
-      const uid = effectiveSelectedCardUid ?? effectiveHoveredCardUid
-      recomputeAimArc(uid, activeAimEnemyUid)
+    if (run.phase !== 'combat' || !run.combat) return
+    const activeCardUid = effectiveSelectedCardUid ?? effectiveHoveredCardUid
+    if (!activeCardUid || !activeAimEnemyUid) return
+
+    const syncArc = () => {
+      if (aimRafRef.current !== null) return
+      aimRafRef.current = window.requestAnimationFrame(() => {
+        aimRafRef.current = null
+        recomputeAimArc(activeCardUid, activeAimEnemyUid)
+      })
     }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [effectiveSelectedCardUid, effectiveHoveredCardUid, activeAimEnemyUid, recomputeAimArc])
+
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === 'transform') {
+        syncArc()
+      }
+    }
+
+    // Recompute on next frame after layout/selectedCardBar updates
+    syncArc()
+
+    const trayEl = handTrayRef.current
+    const arenaEl = arenaRowRef.current
+    const stageEl = combatStageRef.current
+
+    window.addEventListener('resize', syncArc)
+    trayEl?.addEventListener('scroll', syncArc, { passive: true })
+    trayEl?.addEventListener('transitionend', onTransitionEnd)
+    arenaEl?.addEventListener('scroll', syncArc, { passive: true })
+    stageEl?.addEventListener('scroll', syncArc, { passive: true })
+
+    return () => {
+      window.removeEventListener('resize', syncArc)
+      trayEl?.removeEventListener('scroll', syncArc)
+      trayEl?.removeEventListener('transitionend', onTransitionEnd)
+      arenaEl?.removeEventListener('scroll', syncArc)
+      stageEl?.removeEventListener('scroll', syncArc)
+      if (aimRafRef.current !== null) {
+        window.cancelAnimationFrame(aimRafRef.current)
+        aimRafRef.current = null
+      }
+    }
+  }, [
+    run.phase,
+    run.combat,
+    effectiveSelectedCardUid,
+    effectiveHoveredCardUid,
+    activeAimEnemyUid,
+    recomputeAimArc,
+  ])
 
   const handlePlaySelectedOrCard = useCallback(
     (cardUid: string, explicitEnemyUid?: string | null) => {
@@ -887,6 +1077,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       if (!card || !isCardPlayable(card, run.combat)) return
 
       const def = getCardDef(card.defId)
+      if (!def) return
       const prevEnemies = run.combat.enemies
       const prevBlock = run.combat.player.block
       const targetUid = explicitEnemyUid ?? effectiveEnemyUid
@@ -981,7 +1172,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       setSelectedEnemyUid(enemy.uid)
       if (selectedCard && run.combat) {
         const def = getCardDef(selectedCard.defId)
-        if (def.target === 'enemy' && isCardPlayable(selectedCard, run.combat)) {
+        if (def && def.target === 'enemy' && isCardPlayable(selectedCard, run.combat)) {
           handlePlaySelectedOrCard(selectedCard.uid, enemy.uid)
           return
         }
@@ -1024,7 +1215,22 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     commitRun(next)
   }, [run, commitRun, triggerCombatFx])
 
-  // Keyboard shortcuts (1-9, Enter, Tab, E/Space, M, D, Esc priority)
+  const hasPendingSelection = Boolean(run.phase === 'combat' && run.combat?.pendingSelection)
+
+  // Capture-phase Esc guard while a mandatory pendingSelection overlay is open
+  useEffect(() => {
+    if (!hasPendingSelection) return
+    const blockEscDuringSelection = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (inspectedKeyword || inspectedRelicId || activeOverlay) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', blockEscDuringSelection, true)
+    return () => window.removeEventListener('keydown', blockEscDuringSelection, true)
+  }, [hasPendingSelection, inspectedKeyword, inspectedRelicId, activeOverlay])
+
+  // Keyboard shortcuts (1-9/0, Enter, Tab, E/Space, M, D, Esc priority)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -1042,6 +1248,10 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         if (activeOverlay) {
           setActiveOverlay(null)
           setUpgradePreviewUid(null)
+          return
+        }
+        if (hasPendingSelection) {
+          e.stopPropagation()
           return
         }
         if (effectiveSelectedCardUid) {
@@ -1072,8 +1282,8 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       if (activeOverlay || run.phase !== 'combat' || !run.combat) return
       if (run.combat.pendingSelection) return
 
-      if (e.key >= '1' && e.key <= '9') {
-        const idx = Number.parseInt(e.key, 10) - 1
+      if ((e.key >= '1' && e.key <= '9') || e.key === '0') {
+        const idx = e.key === '0' ? 9 : Number.parseInt(e.key, 10) - 1
         const card = run.combat.hand[idx]
         if (card) {
           e.preventDefault()
@@ -1100,7 +1310,19 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         return
       }
 
-      if ((lower === 'e' || e.key === ' ') && !e.repeat) {
+      if (lower === 'e' && !e.repeat) {
+        e.preventDefault()
+        handleEndTurn()
+        return
+      }
+
+      if (e.key === ' ' && !e.repeat) {
+        if (
+          isInteractiveFocusTarget(e.target) ||
+          isInteractiveFocusTarget(document.activeElement)
+        ) {
+          return
+        }
         e.preventDefault()
         handleEndTurn()
       }
@@ -1115,6 +1337,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     handleCardClick,
     handleEndTurn,
     handlePlaySelectedOrCard,
+    hasPendingSelection,
     inspectedKeyword,
     inspectedRelicId,
     onClose,
@@ -1148,12 +1371,14 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       </button>
       <button
         type="button"
-        className={styles.headerToolBtn}
-        onClick={handleStartFreshRun}
-        title="开启新征程"
+        className={classNames(styles.headerToolBtn, {
+          [styles.headerToolBtnDanger]: confirmRestart,
+        })}
+        onClick={handleHeaderRestartClick}
+        title={confirmRestart ? '再次点击确认放弃当前进度并重开' : '开启新征程'}
       >
         <RotateCcw size={14} />
-        <span>重开</span>
+        <span>{confirmRestart ? '确认重开?' : '重开'}</span>
       </button>
     </div>
   )
@@ -1191,6 +1416,21 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     return run.combat.hand.findIndex((c) => c.uid === focusUid)
   }, [run.combat, effectiveSelectedCardUid, effectiveHoveredCardUid])
 
+  const handOverlapPx = useMemo(() => {
+    const count = run.combat?.hand.length ?? 0
+    if (count < 6) return 0
+    const baseByCount =
+      count === 6 ? -18 : count === 7 ? -28 : count === 8 ? -38 : count === 9 ? -48 : -58
+    if (handTrayWidth <= 0) return baseByCount
+    const cardWidth = viewportSize.height <= 760 ? 138 : 148
+    const usableWidth = Math.max(360, handTrayWidth - 28)
+    const fitOverlap = Math.floor((usableWidth - count * cardWidth) / (count - 1))
+    return Math.max(-74, Math.min(baseByCount, fitOverlap))
+  }, [run.combat?.hand.length, handTrayWidth, viewportSize.height])
+
+  const showDesktopHints = viewportSize.width > 760 && viewportSize.height > 540
+  const selectedCardDef = selectedCard ? getCardDef(selectedCard.defId) : null
+
   return (
     <GameModal
       title="深渊尖塔 · 矩阵爬塔"
@@ -1201,7 +1441,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       compactBody
       closeOnEsc={false}
       headerActions={headerActions}
-      hints={GAME_HINTS}
+      hints={showDesktopHints ? GAME_HINTS : undefined}
       className={styles.spireModal}
       bodyClassName={styles.spireModalBody}
       onClose={onClose}
@@ -1314,6 +1554,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                       )
                     }
                     const pdef = POTION_DEFS[pid]
+                    if (!pdef) return null
                     const usable = run.phase === 'combat' || pid === 'nano_medkit'
                     return (
                       <button
@@ -1378,7 +1619,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                     </button>
                   </div>
                 )}
-                {inspectedKeyword && (
+                {inspectedKeyword && KEYWORD_GLOSSARY[inspectedKeyword] && (
                   <div className={styles.inspectorContent}>
                     <strong style={{ color: KEYWORD_GLOSSARY[inspectedKeyword].accent }}>
                       词条 · {KEYWORD_GLOSSARY[inspectedKeyword].name}
@@ -1523,7 +1764,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                   </div>
 
                   {/* Battlefield: Player vs Enemies */}
-                  <div className={styles.arenaRow}>
+                  <div ref={arenaRowRef} className={styles.arenaRow}>
                     {/* Player Unit Panel */}
                     <div
                       className={classNames(styles.playerUnitCard, {
@@ -1746,9 +1987,12 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               }
                             }}
                             onKeyDown={(e) => {
-                              if ((e.key === 'Enter' || e.key === ' ') && alive) {
-                                e.preventDefault()
-                                handleEnemyClick(enemy)
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.stopPropagation()
+                                if (e.target === e.currentTarget && alive) {
+                                  e.preventDefault()
+                                  handleEnemyClick(enemy)
+                                }
                               }
                             }}
                           >
@@ -1994,16 +2238,34 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                   </div>
 
                   {/* Selected Card Action Confirmation Strip (Prevents Mobile Misclicks) */}
-                  {selectedCard && (
+                  {selectedCard && selectedCardDef && (
                     <div className={styles.selectedCardBar}>
                       <div className={styles.selectedCardInfo}>
                         <strong>
-                          {getCardDef(selectedCard.defId).name}
+                          {selectedCardDef.name}
                           {selectedCard.upgraded ? '+' : ''}
                         </strong>
                         <span>
                           {formatCardLiveDescription(selectedCard, run.combat, targetedEnemy)}
                         </span>
+                        {selectedCardDef.keywords.length > 0 && (
+                          <div className={styles.selectedCardKeywords}>
+                            {selectedCardDef.keywords.slice(0, 3).map((kw) => {
+                              const kwInfo = KEYWORD_GLOSSARY[kw]
+                              if (!kwInfo) return null
+                              return (
+                                <button
+                                  key={kw}
+                                  type="button"
+                                  className={styles.selectedKeywordBtn}
+                                  onClick={() => setInspectedKeyword(kw)}
+                                >
+                                  {kwInfo.short}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                       <div className={styles.selectedCardActions}>
                         {isCardPlayable(selectedCard, run.combat) ? (
@@ -2012,15 +2274,13 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                             className={styles.playConfirmBtn}
                             onClick={() => handlePlaySelectedOrCard(selectedCard.uid)}
                           >
-                            {getCardDef(selectedCard.defId).target === 'enemy' && targetedEnemy
+                            {selectedCardDef.target === 'enemy' && targetedEnemy
                               ? `对「${targetedEnemy.name}」打出`
                               : '确认打出'}
                           </button>
                         ) : (
                           <span className={styles.cannotPlayNote}>
-                            {getCardDef(selectedCard.defId).type === 'status'
-                              ? '状态废牌不可打出'
-                              : '算力不足'}
+                            {selectedCardDef.type === 'status' ? '状态废牌不可打出' : '算力不足'}
                           </span>
                         )}
                         <button
@@ -2052,9 +2312,15 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                     </div>
 
                     <div
+                      ref={handTrayRef}
                       className={classNames(styles.handTray, {
                         [styles.handTrayDense]: run.combat.hand.length >= 6,
                       })}
+                      style={
+                        run.combat.hand.length >= 6
+                          ? ({ '--hand-overlap': `${handOverlapPx}px` } as React.CSSProperties)
+                          : undefined
+                      }
                       aria-label="当前手牌"
                     >
                       {run.combat.hand.length === 0 ? (
@@ -2089,7 +2355,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               targetEnemy={targetedEnemy}
                               playable={isCardPlayable(card, run.combat!)}
                               selected={effectiveSelectedCardUid === card.uid}
-                              hotkey={idx < 9 ? idx + 1 : undefined}
+                              hotkey={idx < 9 ? idx + 1 : idx === 9 ? 0 : undefined}
                               inHand
                               style={fanStyle}
                               buttonRef={(el) => {
@@ -2109,7 +2375,6 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                                   setAimArc(null)
                                 }
                               }}
-                              onKeywordClick={(kw) => setInspectedKeyword(kw)}
                             />
                           )
                         })
@@ -2127,6 +2392,14 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         <kbd>E</kbd>
                       </button>
                       <div className={styles.miniPilesRow}>
+                        <button
+                          type="button"
+                          className={classNames(styles.pileMiniBtn, styles.pileMiniDrawBtn)}
+                          onClick={() => setActiveOverlay('draw')}
+                          title="查看抽牌堆（乱序）"
+                        >
+                          抽牌 {run.combat.drawPile.length}
+                        </button>
                         <button
                           type="button"
                           className={styles.pileMiniBtn}
@@ -2204,7 +2477,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         </button>
                       )}
 
-                      {run.reward.potionOffer && (
+                      {run.reward.potionOffer && POTION_DEFS[run.reward.potionOffer] && (
                         <button
                           type="button"
                           disabled={
@@ -2280,7 +2553,6 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                               key={card.uid}
                               card={card}
                               onClick={() => commitRun(pickRewardCard(run, card.uid))}
-                              onKeywordClick={(kw) => setInspectedKeyword(kw)}
                             />
                           ))}
                         </div>
@@ -2341,7 +2613,6 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                             canAfford={!offer.sold && run.gold >= offer.price}
                             playable={!offer.sold && run.gold >= offer.price}
                             onClick={() => commitRun(buyShopCard(run, offer.uid))}
-                            onKeywordClick={(kw) => setInspectedKeyword(kw)}
                           />
                         </div>
                       ))}
@@ -2352,6 +2623,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         <h4 className={styles.sectionTitle}>黑市遗物</h4>
                         {run.shop.relics.map((ro) => {
                           const relic = RELIC_DEFS[ro.relicId]
+                          if (!relic) return null
                           const canBuy = !ro.sold && run.gold >= ro.price
                           return (
                             <button
@@ -2382,6 +2654,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                         <h4 className={styles.sectionTitle}>战术补丁</h4>
                         {run.shop.potions.map((po, idx) => {
                           const pdef = POTION_DEFS[po.potionId]
+                          if (!pdef) return null
                           const canBuy =
                             !po.sold &&
                             run.gold >= po.price &&
@@ -2664,12 +2937,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                   ) : (
                     <div className={styles.deckGridCompact}>
                       {pileOverlayData.cards.map((card) => (
-                        <CardTile
-                          key={card.uid}
-                          card={card}
-                          compact
-                          onKeywordClick={(kw) => setInspectedKeyword(kw)}
-                        />
+                        <CardTile key={card.uid} card={card} compact />
                       ))}
                     </div>
                   )}
@@ -2781,7 +3049,8 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                     (() => {
                       const target = run.deck.find((c) => c.uid === upgradePreviewUid)
                       if (!target) return null
-                      const def = CARD_DEFS[target.defId]
+                      const def = CARD_DEFS[target.defId] ?? getCardDef(target.defId)
+                      if (!def) return null
                       return (
                         <div className={styles.upgradeCompareBox}>
                           <div className={styles.upgradeCompareCards}>
