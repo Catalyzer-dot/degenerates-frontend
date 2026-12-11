@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { useIconStyle } from '../icons/IconStyleContext'
+import { useIconStyle } from '../icons/useIconStyle'
 import { LoginButton, SettingsButton } from '@degenerates/ui'
 import styles from './index.module.scss'
 
