@@ -246,18 +246,6 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
   const [sort, setSort] = useState<SortState>({ column: 'holding', direction: 'desc' })
   const refreshRequestRef = useRef(0)
   const popoverCloseTimerRef = useRef<number | null>(null)
-  const stickyHeadRef = useRef<HTMLDivElement>(null)
-  const [stickyHeadH, setStickyHeadH] = useState(0)
-
-  useLayoutEffect(() => {
-    const el = stickyHeadRef.current
-    if (!el) return
-    const update = () => setStickyHeadH(el.offsetHeight)
-    update()
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
 
   useEffect(() => {
     setRows((prev) => {
@@ -579,8 +567,8 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
     sort.column === column ? (sort.direction === 'desc' ? '↓' : '↑') : ''
 
   return (
-    <section className={shared.section}>
-      <div ref={stickyHeadRef} className={styles.stickyHead}>
+    <section className={classNames(shared.section, shared.card, styles.watchCard)}>
+      <div className={styles.stickyHead}>
         <h2>跟踪清单</h2>
         <div className={styles.summaryGroup}>
           {summaryItems.map((item) => (
@@ -611,10 +599,7 @@ export default function Watchlist({ funds, showAdvancedPosition, onChange }: Pro
       ) : (
         <>
           {error && <div className={styles.inlineError}>{error}</div>}
-          <div
-            className={styles.watchTableWrap}
-            style={{ '--sticky-head-h': `${stickyHeadH}px` } as React.CSSProperties}
-          >
+          <div className={styles.watchTableWrap}>
             <table className={classNames(shared.dataTable, styles.watchTable)}>
               <colgroup>
                 <col className={styles.codeCol} />

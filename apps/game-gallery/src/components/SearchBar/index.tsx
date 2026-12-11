@@ -54,7 +54,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       <input
         type="text"
         className={styles.searchInput}
-        placeholder="Search games..."
+        placeholder="搜索游戏名称..."
         value={value}
         onChange={(e) => handleInputChange(e.target.value)}
         onFocus={() => value && setShowResults(true)}
@@ -75,15 +75,15 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                     {result.status && (
                       <span className={`${styles.statusBadge} ${styles[result.status]}`}>
                         {result.status === 'playing'
-                          ? 'Playing'
+                          ? '在玩'
                           : result.status === 'queueing'
-                            ? 'Queueing'
-                            : 'Completion'}
+                            ? '待玩'
+                            : '已通关'}
                       </span>
                     )}
                   </>
                 ) : (
-                  <span className={styles.badge}>Playground</span>
+                  <span className={styles.badge}>游乐场</span>
                 )}
               </div>
             </div>

@@ -17,22 +17,25 @@ const Settings: React.FC<SettingsProps> = ({ onClose }) => {
         <h3 className={styles.sectionTitle}>图标风格</h3>
         <div className={styles.styleToggle}>
           <button
+            type="button"
             className={`${styles.styleOption} ${style === 'pixel' ? styles.styleOptionActive : ''}`}
             onClick={() => setStyle('pixel')}
           >
-            Pixel
+            像素风
           </button>
           <button
+            type="button"
             className={`${styles.styleOption} ${style === 'cyberpunk' ? styles.styleOptionActive : ''}`}
             onClick={() => setStyle('cyberpunk')}
           >
-            Cyberpunk
+            赛博风
           </button>
           <button
+            type="button"
             className={`${styles.styleOption} ${style === 'anime' ? styles.styleOptionActive : ''}`}
             onClick={() => setStyle('anime')}
           >
-            Anime
+            动漫风
           </button>
         </div>
       </div>

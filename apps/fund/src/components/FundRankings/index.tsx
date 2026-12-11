@@ -55,8 +55,8 @@ function RankList({
                   <strong>{row.name}</strong>
                 </span>
                 <span className={styles.meta}>
-                  {metaLabel(row)}
-                  {row.ftype && <span>{row.ftype}</span>}
+                  <span className={styles.metaDate}>{metaLabel(row)}</span>
+                  {row.ftype && <span className={styles.metaType}>{row.ftype}</span>}
                 </span>
               </span>
               <span className={classNames(styles.returnBadge, pctClass(row.return_pct))}>
@@ -173,7 +173,7 @@ export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
     tab === 'estimate' || tab === 'previous_day' ? shortDate(gainers[0]?.latest_date) : null
 
   return (
-    <section className={shared.section}>
+    <section className={classNames(shared.section, shared.card, styles.rankCard)}>
       <div className={styles.stickyHead}>
         <h2>基金排行</h2>
         <div className={styles.headerRight}>
@@ -209,7 +209,9 @@ export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
       ) : (
         <div className={styles.rankPanels}>
           <div className={styles.rankPanel}>
-            <div className={styles.panelHead}>
+            <div
+              className={classNames(styles.panelHead, isAuthenticated && styles.panelHeadWithTrack)}
+            >
               <h3>涨幅 Top 10</h3>
               <span>
                 {subtitles.gainers}
@@ -230,7 +232,9 @@ export default function FundRankings({ watchlist, onWatchlistChange }: Props) {
             )}
           </div>
           <div className={styles.rankPanel}>
-            <div className={styles.panelHead}>
+            <div
+              className={classNames(styles.panelHead, isAuthenticated && styles.panelHeadWithTrack)}
+            >
               <h3>跌幅 Top 10</h3>
               <span>
                 {subtitles.losers}

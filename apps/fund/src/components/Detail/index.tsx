@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import classNames from 'classnames'
 import { useAuth } from '@degenerates/auth'
@@ -101,20 +101,59 @@ function pickDateTicks(points: DailyChartPoint[]): DailyChartPoint[] {
     .map((index) => points[index])
 }
 
-function DailyNavChart({ points }: { points: DailyChartPoint[] }) {
+type NavRangeDays = 7 | 30 | 60
+
+const NAV_RANGES: Array<{ days: NavRangeDays; label: string }> = [
+  { days: 7, label: '近 7 日' },
+  { days: 30, label: '近 30 日' },
+  { days: 60, label: '近 60 日' },
+]
+
+function DailyNavChart({
+  points,
+  periodReturn,
+  rangeLabel,
+}: {
+  points: DailyChartPoint[]
+  periodReturn: number | null
+  rangeLabel: string
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
+  const gradientId = useId()
+  const [chartWidth, setChartWidth] = useState(800)
+  const [tooltipWidth, setTooltipWidth] = useState(236)
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
   const [tooltipLeftPx, setTooltipLeftPx] = useState<number | null>(null)
-  const width = 800
-  const height = 190
-  const padX = 38
-  const padTop = 16
-  const padBottom = 34
-  const plotWidth = width - padX * 2
-  const plotHeight = height - padTop - padBottom
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const update = () => {
+      const nextWidth = Math.max(300, Math.round(el.clientWidth))
+      setChartWidth(nextWidth)
+      if (tooltipRef.current) {
+        setTooltipWidth(tooltipRef.current.offsetWidth)
+      }
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   if (points.length < 2) {
     return <div className={styles.empty}>暂无历史净值数据</div>
   }
+
+  const width = chartWidth
+  const height = width < 520 ? 200 : 228
+  const padLeft = 14
+  const padRight = 62
+  const padTop = 22
+  const padBottom = 32
+  const plotWidth = Math.max(120, width - padLeft - padRight)
+  const plotHeight = height - padTop - padBottom
 
   const values = points.map((point) => point.value)
   let min = Math.min(...values)
@@ -127,55 +166,91 @@ function DailyNavChart({ points }: { points: DailyChartPoint[] }) {
   min -= padding
   max += padding
 
-  const xForIndex = (index: number) => padX + (plotWidth * index) / (points.length - 1)
+  const isUp = periodReturn == null || periodReturn >= 0
+  const strokeColor = isUp ? '#ff6b63' : '#2fd17c'
+
+  const xForIndex = (index: number) => padLeft + (plotWidth * index) / (points.length - 1)
   const yForValue = (value: number) => padTop + ((max - value) / (max - min)) * plotHeight
   const line = points
     .map(
       (point, index) => `${index === 0 ? 'M' : 'L'}${xForIndex(index)},${yForValue(point.value)}`
     )
     .join(' ')
-  const area = `${line} L${xForIndex(points.length - 1)},${height - padBottom} L${padX},${height - padBottom} Z`
+  const area = `${line} L${xForIndex(points.length - 1)},${height - padBottom} L${padLeft},${height - padBottom} Z`
   const ticks = pickDateTicks(points)
-  const activeIndex = hoverIndex ?? points.length - 1
+  const yTicks = [
+    { value: max, y: padTop },
+    { value: (max + min) / 2, y: padTop + plotHeight / 2 },
+    { value: min, y: padTop + plotHeight },
+  ]
+  const activeIndex = Math.min(hoverIndex ?? points.length - 1, points.length - 1)
   const active = points[activeIndex]
   const activeX = xForIndex(activeIndex)
   const activeY = yForValue(active.value)
-  const tooltipLeft =
-    tooltipLeftPx == null
-      ? `${Math.min(Math.max((activeX / width) * 100, 12), 88)}%`
-      : `${tooltipLeftPx}px`
+  const tooltipHalf = Math.ceil((tooltipWidth || (width < 520 ? 124 : 236)) / 2)
+  const minTooltipLeft = padLeft + tooltipHalf
+  const maxTooltipLeft = Math.max(minTooltipLeft, width - padRight - tooltipHalf - 8)
+  const defaultTooltipLeft = Math.min(Math.max(activeX, minTooltipLeft), maxTooltipLeft)
+  const tooltipLeft = `${tooltipLeftPx ?? defaultTooltipLeft}px`
 
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
-    const scale = Math.min(rect.width / width, rect.height / height)
-    const renderedWidth = width * scale
-    const offsetX = (rect.width - renderedWidth) / 2
-    const svgX = (event.clientX - rect.left - offsetX) / scale
-    const nextIndex = Math.round(((svgX - padX) / plotWidth) * (points.length - 1))
+    if (!rect.width) return
+    const svgX = ((event.clientX - rect.left) / rect.width) * width
+    const nextIndex = Math.round(((svgX - padLeft) / plotWidth) * (points.length - 1))
     const clampedIndex = Math.max(0, Math.min(points.length - 1, nextIndex))
     setHoverIndex(clampedIndex)
 
-    const nextActiveX = xForIndex(clampedIndex)
-    const left = offsetX + nextActiveX * scale
-    setTooltipLeftPx(Math.min(Math.max(left, 72), rect.width - 72))
+    const measuredHalf = Math.ceil((tooltipRef.current?.offsetWidth ?? tooltipWidth) / 2)
+    const nextActiveX = (xForIndex(clampedIndex) / width) * rect.width
+    const minLeft = padLeft + measuredHalf
+    const maxLeft = Math.max(minLeft, rect.width - padRight - measuredHalf - 8)
+    setTooltipLeftPx(Math.min(Math.max(nextActiveX, minLeft), maxLeft))
   }
 
   return (
-    <div className={styles.navChart}>
+    <div ref={containerRef} className={styles.navChart}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
+        style={{ height: `${height}px` }}
         role="img"
-        aria-label="近30天净值走势图"
+        aria-label={`${rangeLabel}净值走势图`}
         onPointerMove={handlePointerMove}
         onPointerLeave={() => {
           setHoverIndex(null)
           setTooltipLeftPx(null)
         }}
       >
-        <path d={area} className={styles.navChartArea} />
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
+            <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        {yTicks.map((tick, idx) => (
+          <g key={idx}>
+            <line
+              x1={padLeft}
+              x2={width - padRight}
+              y1={tick.y}
+              y2={tick.y}
+              className={styles.navChartGridLine}
+            />
+            <text
+              x={width - 8}
+              y={tick.y}
+              textAnchor="end"
+              dominantBaseline="middle"
+              className={styles.navChartYAxisLabel}
+            >
+              {tick.value.toFixed(4)}
+            </text>
+          </g>
+        ))}
+        <path d={area} fill={`url(#${gradientId})`} />
         <line
-          x1={padX}
-          x2={width - padX}
+          x1={padLeft}
+          x2={width - padRight}
           y1={height - padBottom}
           y2={height - padBottom}
           className={styles.navChartAxis}
@@ -183,6 +258,7 @@ function DailyNavChart({ points }: { points: DailyChartPoint[] }) {
         {ticks.map((tick) => {
           const index = points.findIndex((point) => point.date === tick.date)
           const x = xForIndex(index)
+          const anchor = index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'
           return (
             <g key={tick.date}>
               <line
@@ -192,13 +268,13 @@ function DailyNavChart({ points }: { points: DailyChartPoint[] }) {
                 y2={height - padBottom + 4}
                 className={styles.navChartTick}
               />
-              <text x={x} y={height - 10} textAnchor="middle" className={styles.navChartLabel}>
+              <text x={x} y={height - 10} textAnchor={anchor} className={styles.navChartLabel}>
                 {formatShortDate(tick.date)}
               </text>
             </g>
           )
         })}
-        <path d={line} className={styles.navChartLine} />
+        <path d={line} className={styles.navChartLine} stroke={strokeColor} />
         <line
           x1={activeX}
           x2={activeX}
@@ -206,9 +282,15 @@ function DailyNavChart({ points }: { points: DailyChartPoint[] }) {
           y2={height - padBottom}
           className={styles.navChartHoverLine}
         />
-        <circle cx={activeX} cy={activeY} r="4" className={styles.navChartPoint} />
+        <circle
+          cx={activeX}
+          cy={activeY}
+          r="4"
+          className={styles.navChartPoint}
+          stroke={strokeColor}
+        />
       </svg>
-      <div className={styles.navChartTooltip} style={{ left: tooltipLeft }}>
+      <div ref={tooltipRef} className={styles.navChartTooltip} style={{ left: tooltipLeft }}>
         <span>{active.date}</span>
         <strong>净值 {active.value.toFixed(4)}</strong>
         <em className={pctClass(active.change)}>{pct(active.change)}</em>
@@ -231,6 +313,7 @@ export default function Detail({ code }: Props) {
   const [quoteRefreshing, setQuoteRefreshing] = useState(false)
   const [isTracked, setIsTracked] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
+  const [rangeDays, setRangeDays] = useState<NavRangeDays>(30)
 
   const holdingsRef = useRef<HoldingsData | null>(null)
   const loadRequestRef = useRef(0)
@@ -371,8 +454,12 @@ export default function Detail({ code }: Props) {
   }
 
   const latestDailyRows = useMemo(() => sortDailyRowsDesc(daily?.rows), [daily])
-  const dailyValues = useMemo(() => [...latestDailyRows].slice(0, 30).reverse(), [latestDailyRows])
+  const dailyValues = useMemo(
+    () => [...latestDailyRows].slice(0, rangeDays).reverse(),
+    [latestDailyRows, rangeDays]
+  )
   const dailyChartPoints = useMemo(() => buildDailyChartPoints(dailyValues), [dailyValues])
+  const currentRangeLabel = NAV_RANGES.find((r) => r.days === rangeDays)?.label ?? '近 30 日'
   const dailyReturn = useMemo(() => {
     if (dailyChartPoints.length < 2) return null
     const first = dailyChartPoints[0].value
@@ -425,38 +512,46 @@ export default function Detail({ code }: Props) {
   return (
     <div className={shared.page}>
       <header className={shared.header}>
-        <h1>
-          <a
-            className={shared.back}
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              window.history.back()
-            }}
-          >
-            返回
-          </a>
-          <span>{fundName}</span>
-        </h1>
-        <div className={shared.meta}>
-          <span className="muted">{code}</span>
-          <a
-            href={`https://fund.eastmoney.com/${code}.html`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            天天基金
-          </a>
-          {isAuthenticated && (
-            <button
-              type="button"
-              className={shared.ghostBtn}
-              onClick={handleTrack}
-              disabled={isTracked || isAdding}
+        <div className={shared.headerInner}>
+          <div className={classNames(shared.brandGroup, shared.brandGroupDetail)}>
+            <a href="/" className={shared.homeLink} title="返回主站">
+              Degenerates
+            </a>
+            <span className={shared.brandSep} aria-hidden="true">
+              /
+            </span>
+            <a
+              className={shared.back}
+              href="#"
+              onClick={(e) => {
+                e.preventDefault()
+                window.history.back()
+              }}
             >
-              {isTracked ? '已追踪' : isAdding ? '追踪中...' : '+ 追踪'}
-            </button>
-          )}
+              ← 返回
+            </a>
+            <h1>{fundName}</h1>
+          </div>
+          <div className={shared.meta}>
+            <span className="muted">{code}</span>
+            <a
+              href={`https://fund.eastmoney.com/${code}.html`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              天天基金
+            </a>
+            {isAuthenticated && (
+              <button
+                type="button"
+                className={shared.ghostBtn}
+                onClick={handleTrack}
+                disabled={isTracked || isAdding}
+              >
+                {isTracked ? '已追踪' : isAdding ? '追踪中...' : '+ 追踪'}
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -466,19 +561,43 @@ export default function Detail({ code }: Props) {
 
         <section className={shared.card}>
           <div className={shared.cardHead}>
-            <h2>近 30 天净值</h2>
-            {dailyChartPoints.length && dailyReturn != null && (
-              <span className="muted small">
-                {dailyChartPoints.length} 个交易日，累计{' '}
-                <span className={pctClass(dailyReturn)}>
-                  {dailyReturn >= 0 ? '+' : ''}
-                  {dailyReturn.toFixed(2)}%
+            <div className={styles.chartHeadLeft}>
+              <h2>{currentRangeLabel}净值走势</h2>
+              {dailyChartPoints.length > 0 && dailyReturn != null && (
+                <span className={classNames('muted small', styles.chartSummary)}>
+                  {dailyChartPoints.length} 个交易日 · 累计{' '}
+                  <strong className={pctClass(dailyReturn)}>
+                    {dailyReturn >= 0 ? '+' : ''}
+                    {dailyReturn.toFixed(2)}%
+                  </strong>
                 </span>
-              </span>
-            )}
+              )}
+            </div>
+            <div className={styles.rangeTabs} role="tablist" aria-label="净值走势区间">
+              {NAV_RANGES.map((item) => (
+                <button
+                  key={item.days}
+                  type="button"
+                  role="tab"
+                  aria-selected={rangeDays === item.days}
+                  className={classNames(
+                    styles.rangeTab,
+                    rangeDays === item.days && styles.rangeTabActive
+                  )}
+                  onClick={() => setRangeDays(item.days)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
           {dailyChartPoints.length >= 2 ? (
-            <DailyNavChart points={dailyChartPoints} />
+            <DailyNavChart
+              key={rangeDays}
+              points={dailyChartPoints}
+              periodReturn={dailyReturn}
+              rangeLabel={currentRangeLabel}
+            />
           ) : (
             <div className={styles.empty}>暂无历史净值数据</div>
           )}

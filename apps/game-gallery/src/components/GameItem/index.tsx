@@ -80,9 +80,9 @@ export const GameItem: React.FC<GameItemProps> = ({
 
   const getActionLabel = (nextStatus: GameStatus): string => {
     const actions: Record<GameStatus, string> = {
-      playing: 'Start Playing',
-      completion: 'Mark Complete',
-      queueing: 'Queue',
+      playing: '移至在玩',
+      completion: '标记通关',
+      queueing: '重新游玩',
     }
     return actions[nextStatus]
   }
@@ -322,42 +322,6 @@ export const GameItem: React.FC<GameItemProps> = ({
       })}
       id={`game-${game.id}`}
     >
-      {game.status === 'queueing' && (
-        <button
-          onClick={handlePinClick}
-          className={classNames(styles.pinBtnAbsolute, {
-            [styles.active]: game.isPinned,
-            [styles.loading]: isPinning,
-          })}
-          title={game.isPinned ? '取消置顶' : '置顶游戏'}
-          disabled={isPinning}
-        >
-          {isPinning ? <Loader2 size={16} className={styles.spinner} /> : <Pin size={16} />}
-        </button>
-      )}
-
-      <button
-        onClick={handleDeleteClick}
-        className={classNames(styles.deleteBtnAbsolute, {
-          [styles.loading]: isDeleting,
-          [styles.confirming]: isDeleteConfirming,
-        })}
-        title={isDeleteConfirming ? `再次点击移除 "${game.name}"` : '移除游戏'}
-        disabled={isDeleting}
-        aria-label={isDeleteConfirming ? `确认移除 ${game.name}` : `移除 ${game.name}`}
-      >
-        {isDeleting ? (
-          <Loader2 size={16} className={styles.spinner} />
-        ) : isDeleteConfirming ? (
-          <>
-            <AlertTriangle size={16} />
-            <span>确认移除</span>
-          </>
-        ) : (
-          <Trash2 size={16} />
-        )}
-      </button>
-
       <div className={styles.gameWrapper}>
         <div className={styles.gameCoverContainer} onClick={handleCoverClick}>
           {game.coverImage && !coverError ? (
@@ -374,12 +338,35 @@ export const GameItem: React.FC<GameItemProps> = ({
             <div className={styles.gameCoverPlaceholder}>{game.name.charAt(0).toUpperCase()}</div>
           )}
           {game.isEarlyAccess && <div className={styles.earlyAccessBadge}>抢先体验</div>}
+          {game.status === 'queueing' && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                void handlePinClick()
+              }}
+              className={classNames(styles.pinBtnAbsolute, {
+                [styles.active]: game.isPinned,
+                [styles.loading]: isPinning,
+              })}
+              title={game.isPinned ? '取消置顶' : '置顶游戏'}
+              aria-label={game.isPinned ? `取消置顶 ${game.name}` : `置顶 ${game.name}`}
+              disabled={isPinning}
+            >
+              {isPinning ? <Loader2 size={15} className={styles.spinner} /> : <Pin size={15} />}
+            </button>
+          )}
         </div>
         <div className={styles.gameContent}>
           <div className={styles.gameHeader}>
             <div className={styles.gameTitleArea}>
               <div className={styles.gameTitleRow}>
-                <a href="#" onClick={handleGameNameClick} className={styles.gameNameLink}>
+                <a
+                  href="#"
+                  onClick={handleGameNameClick}
+                  className={styles.gameNameLink}
+                  title={game.name}
+                >
                   {game.name}
                 </a>
               </div>
@@ -417,21 +404,22 @@ export const GameItem: React.FC<GameItemProps> = ({
                 {game.releaseDate && (
                   <div className={styles.releaseInfo}>
                     {!isGameReleased(game.comingSoon ?? null, game.releaseDate ?? null) ? (
-                      <span className={styles.comingSoon}>预计发售: {game.releaseDate}</span>
+                      <span className={styles.comingSoon}>预计发售：{game.releaseDate}</span>
                     ) : (
-                      <span className={styles.releaseDate}>发布于 {game.releaseDate}</span>
+                      <span className={styles.releaseDate}>发售于 {game.releaseDate}</span>
                     )}
                   </div>
                 )}
                 {game.lastUpdatePublishedAt && (
                   <div className={styles.lastUpdateInfo}>
-                    开发商最后更新: {formatPublishedAt(game.lastUpdatePublishedAt)}
+                    最近更新：{formatPublishedAt(game.lastUpdatePublishedAt)}
                   </div>
                 )}
               </div>
             </div>
             <div className={styles.gameActions}>
               <button
+                type="button"
                 ref={statusBtnRef}
                 className={classNames(
                   styles.gameStatusBtn,
@@ -444,11 +432,33 @@ export const GameItem: React.FC<GameItemProps> = ({
               >
                 {isUpdating ? (
                   <>
-                    <Loader2 size={16} className={styles.spinner} />
-                    <span>Updating...</span>
+                    <Loader2 size={15} className={styles.spinner} />
+                    <span>更新中...</span>
                   </>
                 ) : (
                   getActionLabel(getNextStatus(game.status))
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteClick}
+                className={classNames(styles.deleteBtn, {
+                  [styles.loading]: isDeleting,
+                  [styles.confirming]: isDeleteConfirming,
+                })}
+                title={isDeleteConfirming ? `再次点击移除 "${game.name}"` : '移除游戏'}
+                disabled={isDeleting}
+                aria-label={isDeleteConfirming ? `确认移除 ${game.name}` : `移除 ${game.name}`}
+              >
+                {isDeleting ? (
+                  <Loader2 size={15} className={styles.spinner} />
+                ) : isDeleteConfirming ? (
+                  <>
+                    <AlertTriangle size={14} />
+                    <span>确认移除</span>
+                  </>
+                ) : (
+                  <Trash2 size={15} />
                 )}
               </button>
             </div>
@@ -459,7 +469,7 @@ export const GameItem: React.FC<GameItemProps> = ({
               <input
                 type="text"
                 className={styles.inputPrimary}
-                placeholder="Enter Steam URL..."
+                placeholder="输入 Steam 商店链接..."
                 value={steamUrlInput}
                 onChange={(e) => setSteamUrlInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -468,11 +478,11 @@ export const GameItem: React.FC<GameItemProps> = ({
                 }}
                 autoFocus
               />
-              <button onClick={handleSteamUrlSave} className={styles.btnSave}>
-                Save
+              <button type="button" onClick={handleSteamUrlSave} className={styles.btnSave}>
+                保存
               </button>
-              <button onClick={handleSteamUrlCancel} className={styles.btnCancel}>
-                Cancel
+              <button type="button" onClick={handleSteamUrlCancel} className={styles.btnCancel}>
+                取消
               </button>
             </div>
           )}

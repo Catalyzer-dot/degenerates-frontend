@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, Lock, Settings as SettingsIcon } from 'lucide-react'
 import { useAuth } from '@degenerates/auth'
 import Settings from '@components/Settings'
 import Watchlist from '@components/Watchlist'
@@ -111,31 +111,52 @@ export default function Home() {
         ref={headerRef}
         className={`${shared.header} ${headerHidden ? shared.headerHidden : ''}`}
       >
-        <h1>Fund Tracker</h1>
-        <Search watchlist={watchlist} onWatchlistChange={reload} inline />
-        <div className={shared.meta}>
-          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            repo <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
-          </a>
-          <Settings
-            showAdvancedPosition={showAdvancedPosition}
-            onToggleAdvancedPosition={() => setShowAdvancedPosition((value) => !value)}
-          />
+        <div className={shared.headerInner}>
+          <div className={shared.brandGroup}>
+            <a href="/" className={shared.homeLink} title="返回主站">
+              ← Degenerates
+            </a>
+            <span className={shared.brandSep} aria-hidden="true">
+              /
+            </span>
+            <h1>Fund Tracker</h1>
+          </div>
+          <Search watchlist={watchlist} onWatchlistChange={reload} inline />
+          <div className={shared.meta}>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+              repo <ExternalLink size={11} />
+            </a>
+            <Settings
+              showAdvancedPosition={showAdvancedPosition}
+              onToggleAdvancedPosition={() => setShowAdvancedPosition((value) => !value)}
+            />
+          </div>
         </div>
       </header>
 
       <main className={shared.main}>
         {authRequired ? (
-          <div className={shared.statusBox}>
-            请点击右上角设置按钮登录，即可查看和管理你的基金跟踪清单。
-          </div>
+          <section className={shared.authGuideCard} aria-label="未登录提示">
+            <div className={shared.authGuideIcon} aria-hidden="true">
+              <Lock size={22} />
+            </div>
+            <h2 className={shared.authGuideTitle}>登录后管理你的基金自选与持仓</h2>
+            <p className={shared.authGuideDesc}>
+              支持跟踪关注基金的实时盘中估值、历史净值走势、持仓份额维护与每日盈亏汇总。
+            </p>
+            <div className={shared.authGuideHint}>
+              <SettingsIcon size={13} aria-hidden="true" />
+              <span>点击右上角设置图标即可登录或注册</span>
+            </div>
+          </section>
         ) : (
           <>
             <FundRankings watchlist={watchlist} onWatchlistChange={reload} />
             {watchlist.length === 0 ? (
-              <div className={shared.statusBox}>
-                暂无跟踪数据，使用上方搜索框添加你想关注的基金。
-              </div>
+              <section className={shared.emptyWatchCard}>
+                <strong>尚未添加自选基金</strong>
+                <p>使用顶部搜索框或从上方排行榜点击 + 号，即可将基金加入跟踪清单。</p>
+              </section>
             ) : (
               <Watchlist
                 funds={watchlist}
