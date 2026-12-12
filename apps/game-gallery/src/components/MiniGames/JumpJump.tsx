@@ -30,12 +30,27 @@ function readPrefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function computeMaxCanvasHeight(): number {
+function computeMaxCanvasHeight(expanded: boolean): number {
   if (typeof window === 'undefined') return CANVAS_HEIGHT
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight
   const viewportWidth = window.visualViewport?.width ?? window.innerWidth
-  const reservedChromeHeight = viewportWidth <= 420 ? 208 : viewportWidth <= 640 ? 198 : 228
-  return Math.max(220, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - reservedChromeHeight)))
+  if (viewportWidth <= 420) {
+    return Math.max(220, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - 208)))
+  }
+  if (viewportWidth <= 640) {
+    return Math.max(220, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - 198)))
+  }
+  if (viewportHeight <= 540) {
+    return Math.max(180, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - 176)))
+  }
+  if (viewportHeight <= 820) {
+    return Math.max(240, Math.floor(viewportHeight - 214))
+  }
+  const verticalBudget = expanded
+    ? Math.floor(viewportHeight * 0.96 - 196)
+    : Math.floor(viewportHeight * 0.92 - 200)
+  const cap = expanded ? 1080 : 820
+  return Math.max(CANVAS_HEIGHT, Math.min(cap, verticalBudget))
 }
 
 export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -47,7 +62,10 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [runMaxCombo, setRunMaxCombo] = useState(0)
   const [bestScore, setBestScore] = useState<number>(() => readMiniGameHighScore('jump') ?? 0)
   const [isNewRecord, setIsNewRecord] = useState(false)
-  const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(computeMaxCanvasHeight)
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(() =>
+    computeMaxCanvasHeight(false)
+  )
 
   const boardContainerRef = useRef<HTMLDivElement | null>(null)
   const engineRef = useRef<JumpJumpEngine | null>(null)
@@ -72,11 +90,16 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     drawCurrentFrameRef.current()
   }, [])
 
+  const maxDisplayWidth = Math.round((maxDisplayHeight * CANVAS_WIDTH) / CANVAS_HEIGHT)
+
   const { canvasRef, getContext } = useHiDpiCanvas({
     logicalWidth: CANVAS_WIDTH,
     logicalHeight: CANVAS_HEIGHT,
+    maxDpr: 3,
     containerRef: boardContainerRef,
+    maxDisplayWidth,
     maxDisplayHeight,
+    allowUpscale: true,
     onResize: handleCanvasResize,
   })
 
@@ -108,11 +131,12 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     }
   }, [])
 
-  // Track viewport height so the 2:3 canvas stays fully visible without scrolling on 720p & mobile
+  // Track viewport height & theater mode so the 2:3 canvas scales crisply across 720p/1080p/2K/4K/mobile
   useEffect(() => {
     const updateHeight = () => {
-      setMaxDisplayHeight(computeMaxCanvasHeight())
+      setMaxDisplayHeight(computeMaxCanvasHeight(isExpanded))
     }
+    updateHeight()
     window.addEventListener('resize', updateHeight)
     window.addEventListener('orientationchange', updateHeight)
     const vv = window.visualViewport
@@ -122,7 +146,7 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       window.removeEventListener('orientationchange', updateHeight)
       vv?.removeEventListener('resize', updateHeight)
     }
-  }, [])
+  }, [isExpanded])
 
   const resetInputRefs = useCallback(() => {
     const canvas = canvasRef.current
@@ -405,11 +429,15 @@ export const JumpJump: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentColor={gameMeta?.accent ?? '#a855f7'}
       accentRgb={gameMeta?.accentRgb ?? '168, 85, 247'}
       onClose={onClose}
-      maxWidth="sm"
+      maxWidth={Math.max(480, maxDisplayWidth + 72)}
       compactBody
+      onExpandedChange={setIsExpanded}
       hints={MODAL_HINTS}
     >
-      <div className={styles.wrapper}>
+      <div
+        className={styles.wrapper}
+        style={{ '--jump-stage-w': `${maxDisplayWidth}px` } as React.CSSProperties}
+      >
         <div className={styles.statsBar} aria-live="polite">
           <div className={classNames(styles.stat, styles.statScore)}>
             <span className={styles.statLabel}>当前得分</span>

@@ -63,9 +63,15 @@ const ARROW_TO_DIRECTION: Record<string, GridDirection> = {
 }
 
 const DIFFICULTY_BASE_MAX_WIDTH: Record<MemoryDifficulty, string> = {
-  easy: '460px',
-  normal: '448px',
-  hard: '432px',
+  easy: '720px',
+  normal: '680px',
+  hard: '660px',
+}
+
+const DIFFICULTY_EXPANDED_MAX_WIDTH: Record<MemoryDifficulty, string> = {
+  easy: '860px',
+  normal: '800px',
+  hard: '780px',
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -79,6 +85,7 @@ const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [records, setRecords] = useState<MemoryRecordsByDifficulty>(() => readMemoryRecords())
   const [displayElapsedSec, setDisplayElapsedSec] = useState(0)
   const [winBadges, setWinBadges] = useState<WinBadges | null>(null)
+  const [isExpanded, setIsExpanded] = useState(false)
 
   const timersRef = useRef<TimersBag>({
     matchTimeout: null,
@@ -426,7 +433,9 @@ const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const stageStyle = {
     '--memory-cols': difficultyConfig.cols,
     '--memory-rows': difficultyConfig.rows,
-    '--memory-base-max': DIFFICULTY_BASE_MAX_WIDTH[state.difficulty],
+    '--memory-base-max': isExpanded
+      ? DIFFICULTY_EXPANDED_MAX_WIDTH[state.difficulty]
+      : DIFFICULTY_BASE_MAX_WIDTH[state.difficulty],
   } as CSSProperties
 
   const hasNewRecord = Boolean(
@@ -440,7 +449,8 @@ const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentColor={gameMeta?.accent ?? '#8b5cf6'}
       accentRgb={gameMeta?.accentRgb ?? '139, 92, 246'}
       onClose={onClose}
-      maxWidth={560}
+      maxWidth="min(92vw, 820px)"
+      onExpandedChange={setIsExpanded}
       bodyClassName={styles.modalBody}
       hints={MODAL_HINTS}
       headerActions={
@@ -454,7 +464,12 @@ const MemoryGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </button>
       }
     >
-      <div className={styles.gameContainer} style={stageStyle} data-difficulty={state.difficulty}>
+      <div
+        className={styles.gameContainer}
+        style={stageStyle}
+        data-difficulty={state.difficulty}
+        data-expanded={isExpanded ? 'true' : 'false'}
+      >
         <div className={styles.hudColumn}>
           <div className={styles.difficultyBar} role="group" aria-label="难度选择">
             {MEMORY_DIFFICULTY_LIST.map((item) => {

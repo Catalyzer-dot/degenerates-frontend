@@ -137,7 +137,7 @@ function useResponsiveHiDpiCanvas(
     const canvas = canvasRef.current
     if (!canvas) return null
 
-    const dpr = getClampedDpr(2.5)
+    const dpr = getClampedDpr(3)
     const stage = stageRef.current ?? canvas.parentElement
     const rect = stage?.getBoundingClientRect()
 
@@ -2462,6 +2462,8 @@ export const TowerDefense: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   // Mirror interaction state into refs for zero-lag rAF rendering & Esc priority handling
   const selectedBuildTypeRef = useRef<TowerType | null>(selectedBuildType)
   const selectedTowerIdRef = useRef<number | null>(selectedTowerId)
+  const [isExpanded, setIsExpanded] = useState(false)
+
   const hoveredCellRef = useRef<Position | null>(hoveredCell)
   const pendingTouchCellRef = useRef<Position | null>(pendingTouchCell)
 
@@ -2983,8 +2985,17 @@ export const TowerDefense: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const livesDanger = hud.lives <= 5
 
   return (
-    <div className={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={`${styles.backdrop} ${isExpanded ? styles.backdropExpanded : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
+      <div
+        className={`${styles.dialog} ${isExpanded ? styles.dialogExpanded : ''}`}
+        data-expanded={isExpanded ? 'true' : 'false'}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header Bar (always accessible above any board overlay) */}
         <header className={styles.header}>
           <div className={styles.titleGroup}>
@@ -3015,7 +3026,10 @@ export const TowerDefense: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             <button
               type="button"
               className={styles.headerActionBtn}
-              onClick={() => loadLevel(hud.levelIndex, 0)}
+              onClick={(e) => {
+                e.currentTarget.blur()
+                loadLevel(hud.levelIndex, 0)
+              }}
               title="重置当前关卡"
             >
               <RestartGlyph size={12} />
@@ -3024,8 +3038,45 @@ export const TowerDefense: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
             <button
               type="button"
+              className={`${styles.expandBtn} ${isExpanded ? styles.expandBtnActive : ''}`}
+              onClick={(e) => {
+                e.currentTarget.blur()
+                setIsExpanded((prev) => !prev)
+              }}
+              aria-label="切换宽屏沉浸模式"
+              aria-pressed={isExpanded}
+              title={isExpanded ? '还原默认窗口' : '切换宽屏沉浸模式'}
+            >
+              {isExpanded ? (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M10 6H13.5M10 6V2.5M6 10H2.5M6 10V13.5M10.25 5.75L13.5 2.5M5.75 10.25L2.5 13.5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M9.5 2.5H13.5V6.5M6.5 13.5H2.5V9.5M13.25 2.75L9.25 6.75M2.75 13.25L6.75 9.25"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+            </button>
+
+            <button
+              type="button"
               className={styles.closeBtn}
-              onClick={onClose}
+              onClick={(e) => {
+                e.currentTarget.blur()
+                onClose()
+              }}
               aria-label="关闭游戏"
               title="关闭 (Esc)"
             >

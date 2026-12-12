@@ -437,12 +437,22 @@ function makeHudSnapshot(engine: FruitCatcherEngineState): HudSnapshot {
   }
 }
 
-function computeMaxDisplayHeight(): number {
+function computeMaxDisplayHeight(expanded: boolean): number {
   if (typeof window === 'undefined') return CANVAS_HEIGHT
   const vh = window.visualViewport?.height ?? window.innerHeight
-  const vw = window.innerWidth
-  const reserve = vh < 520 ? 164 : vw <= 640 ? 204 : 232
-  return Math.max(160, Math.min(CANVAS_HEIGHT, Math.floor(vh - reserve)))
+  const vw = window.visualViewport?.width ?? window.innerWidth
+  if (vh < 520) {
+    return Math.max(160, Math.min(CANVAS_HEIGHT, Math.floor(vh - 164)))
+  }
+  if (vw <= 640) {
+    return Math.max(160, Math.min(CANVAS_HEIGHT, Math.floor(vh - 204)))
+  }
+  if (vh <= 820) {
+    return Math.max(220, Math.floor(vh - 210))
+  }
+  const verticalBudget = expanded ? Math.floor(vh * 0.96 - 190) : Math.floor(vh * 0.92 - 194)
+  const cap = expanded ? 1080 : 820
+  return Math.max(CANVAS_HEIGHT, Math.min(cap, verticalBudget))
 }
 
 export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -459,7 +469,10 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const dprRef = useRef<number>(1)
 
   const [hud, setHud] = useState<HudSnapshot>(() => makeHudSnapshot(initialEngine))
-  const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(() => computeMaxDisplayHeight())
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [maxDisplayHeight, setMaxDisplayHeight] = useState<number>(() =>
+    computeMaxDisplayHeight(false)
+  )
 
   const keysRef = useRef({ left: false, right: false })
   const activePointerIdRef = useRef<number | null>(null)
@@ -481,10 +494,10 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     }
   }, [])
 
-  // 监听视口变化动态更新 maxDisplayHeight，保证 720p/768p 与手机下果篮 100% 完整可见
+  // 监听视口变化与沉浸放大模式动态更新 maxDisplayHeight，兼顾 1080p/2K/4K 大屏与 720p/手机防溢出
   useEffect(() => {
     const updateMaxHeight = () => {
-      const next = computeMaxDisplayHeight()
+      const next = computeMaxDisplayHeight(isExpanded)
       setMaxDisplayHeight((prev) => (prev === next ? prev : next))
     }
 
@@ -497,19 +510,23 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
       window.removeEventListener('resize', updateMaxHeight)
       vv?.removeEventListener('resize', updateMaxHeight)
     }
-  }, [])
+  }, [isExpanded])
+
+  const maxDisplayWidth = Math.round((maxDisplayHeight * CANVAS_WIDTH) / CANVAS_HEIGHT)
 
   const { canvasRef, metrics, getContext, clientToLogical } = useHiDpiCanvas({
     logicalWidth: CANVAS_WIDTH,
     logicalHeight: CANVAS_HEIGHT,
+    maxDpr: 3,
     containerRef: boardContainerRef,
-    maxDisplayWidth: CANVAS_WIDTH,
+    maxDisplayWidth,
     maxDisplayHeight,
+    allowUpscale: true,
   })
 
   useEffect(() => {
-    dprRef.current = metrics.dpr
-  }, [metrics.dpr])
+    dprRef.current = metrics.backingScale
+  }, [metrics.backingScale])
 
   const drawCurrentFrame = useCallback(
     (ctxOverride?: CanvasRenderingContext2D | null) => {
@@ -1152,11 +1169,16 @@ export const FruitCatcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
       accentRgb={fruitMeta?.accentRgb ?? '244, 63, 94'}
       headerActions={headerActions}
       hints={FRUIT_HINTS}
-      maxWidth={460}
+      maxWidth={Math.max(480, maxDisplayWidth + 72)}
       compactBody
+      onExpandedChange={setIsExpanded}
       onClose={onClose}
     >
-      <div className={styles.stageShell}>
+      <div
+        className={styles.stageShell}
+        data-expanded={isExpanded ? 'true' : 'false'}
+        style={{ '--fc-stage-w': `${maxDisplayWidth}px` } as React.CSSProperties}
+      >
         <div className={styles.statsBar} aria-label="游戏状态栏">
           <div className={styles.stat}>
             <span className={styles.statLabel}>得分</span>

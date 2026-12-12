@@ -285,6 +285,30 @@ const CloseIcon: React.FC = () => (
   </svg>
 )
 
+const ExpandIcon: React.FC = () => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M9.5 2.5H13.5V6.5M6.5 13.5H2.5V9.5M13.25 2.75L9.25 6.75M2.75 13.25L6.75 9.25"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+const CollapseIcon: React.FC = () => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M10 6H13.5M10 6V2.5M6 10H2.5M6 10V13.5M10.25 5.75L13.5 2.5M5.75 10.25L2.5 13.5"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
 const DirectionHintIcon: React.FC = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path
@@ -484,6 +508,7 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [view, setView] = useState<SnakeViewState>(() => createInitialViewState())
   const [roundId, setRoundId] = useState(0)
   const [eatBursts, setEatBursts] = useState<EatBurstEffect[]>([])
+  const [isExpanded, setIsExpanded] = useState(false)
   const engineRef = useRef<SnakeEngineState | null>(null)
   const touchGestureRef = useRef<TouchGestureState | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -922,28 +947,48 @@ export const SnakeGame: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <div
       ref={dialogRef}
-      className={styles.overlay}
+      className={`${styles.overlay} ${isExpanded ? styles.overlayExpanded : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="贪吃蛇"
       tabIndex={-1}
     >
-      <div className={styles.gameContainer} data-status={view.status}>
+      <div
+        className={`${styles.gameContainer} ${isExpanded ? styles.gameContainerExpanded : ''}`}
+        data-status={view.status}
+        data-expanded={isExpanded ? 'true' : 'false'}
+      >
         <div className={styles.header}>
           <div className={styles.titleGroup}>
             <span className={styles.accentDot} aria-hidden="true" />
             <h2>贪吃蛇</h2>
             <span className={styles.boardBadge}>20×20</span>
           </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            onClick={onClose}
-            className={styles.closeBtn}
-            aria-label="关闭游戏"
-          >
-            <CloseIcon />
-          </button>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur()
+                setIsExpanded((prev) => !prev)
+                dialogRef.current?.focus()
+              }}
+              className={`${styles.expandBtn} ${isExpanded ? styles.expandBtnActive : ''}`}
+              aria-label="切换宽屏沉浸模式"
+              aria-pressed={isExpanded}
+              title={isExpanded ? '还原默认窗口' : '切换宽屏沉浸模式'}
+            >
+              {isExpanded ? <CollapseIcon /> : <ExpandIcon />}
+            </button>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onClose}
+              className={styles.closeBtn}
+              aria-label="关闭游戏"
+            >
+              <CloseIcon />
+            </button>
+          </div>
         </div>
 
         <div className={styles.scoreBoard}>

@@ -55,6 +55,7 @@ function mapKeyToDirection(key: string): Direction | null {
 export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [state, dispatch] = useReducer(game2048Reducer, undefined, () => initializeGame2048State())
   const [theme, setTheme] = useState<Game2048Theme>('obsidian')
+  const [isExpanded, setIsExpanded] = useState(false)
   const [scorePopupState, setScorePopupState] = useState<ScorePopupState>(() => ({
     prevScore: state.score,
     nextId: 1,
@@ -235,6 +236,11 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     setTheme((prev) => (prev === 'obsidian' ? 'classic' : 'obsidian'))
   }
 
+  const handleExpandToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.blur()
+    setIsExpanded((prev) => !prev)
+  }
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isNavOrSpaceKey =
@@ -376,8 +382,15 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const canUndo = state.gameStarted && !isOverlayLocked(state) && state.history.length > 0
 
   return (
-    <div className={styles.overlay} data-theme={theme}>
-      <div className={styles.gameContainer} data-theme={theme}>
+    <div
+      className={`${styles.overlay} ${isExpanded ? styles.overlayExpanded : ''}`}
+      data-theme={theme}
+    >
+      <div
+        className={`${styles.gameContainer} ${isExpanded ? styles.gameContainerExpanded : ''}`}
+        data-theme={theme}
+        data-expanded={isExpanded ? 'true' : 'false'}
+      >
         <div className={styles.header}>
           <div className={styles.titleGroup}>
             <h2>2048</h2>
@@ -396,6 +409,36 @@ export const Game2048: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             >
               <span className={styles.themeSwatch} aria-hidden="true" />
               <span>{theme === 'obsidian' ? '经典' : '暗夜'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExpandToggle}
+              className={`${styles.expandBtn} ${isExpanded ? styles.expandBtnActive : ''}`}
+              aria-label="切换宽屏沉浸模式"
+              aria-pressed={isExpanded}
+              title={isExpanded ? '还原默认窗口' : '切换宽屏沉浸模式'}
+            >
+              {isExpanded ? (
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M10 6H13.5M10 6V2.5M6 10H2.5M6 10V13.5M10.25 5.75L13.5 2.5M5.75 10.25L2.5 13.5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M9.5 2.5H13.5V6.5M6.5 13.5H2.5V9.5M13.25 2.75L9.25 6.75M2.75 13.25L6.75 9.25"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
             </button>
             <button
               type="button"

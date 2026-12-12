@@ -308,6 +308,7 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     createInitialControllerState
   )
   const [viewport, setViewport] = useState<ViewportSize>(readViewportSize)
+  const [isExpanded, setIsExpanded] = useState(false)
   const [initialLobbyBest] = useState<number>(() => readMiniGameHighScore('sokoban') ?? 0)
 
   const {
@@ -457,7 +458,8 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const showFooterHints = !isCompactLandscape && viewport.width > 540 && viewport.height > 620
 
   const tileSize = useMemo(() => {
-    const modalMaxW = Math.min(viewport.width - (viewport.width <= 640 ? 12 : 24), 760)
+    const baseCapW = isExpanded ? 1720 : 1080
+    const modalMaxW = Math.min(viewport.width - (viewport.width <= 640 ? 12 : 24), baseCapW)
     if (isCompactLandscape) {
       const rightPanelWidth = Math.min(260, Math.max(244, Math.floor(modalMaxW * 0.42)))
       const availableWidth = Math.max(150, modalMaxW - rightPanelWidth - 44)
@@ -473,17 +475,29 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     }
 
     if (isSideBySide) {
-      const sidePanelWidth = 196
-      const availableWidth = Math.max(180, modalMaxW - sidePanelWidth - 68)
-      const verticalChrome = showFooterHints ? 256 : 216
-      const availableHeight = Math.max(160, viewport.height - verticalChrome)
+      const sidePanelWidth = viewport.width >= 1280 ? 212 : 196
+      const availableWidth = Math.max(180, modalMaxW - sidePanelWidth - 80)
+      const verticalChrome = showFooterHints ? 248 : 208
+      const viewportHeightBudget = isExpanded
+        ? Math.floor(viewport.height * 0.96)
+        : viewport.height <= 820
+          ? viewport.height
+          : Math.floor(viewport.height * 0.92)
+      const availableHeight = Math.max(160, viewportHeightBudget - verticalChrome)
+      const maxTileSize = isExpanded
+        ? 96
+        : viewport.width >= 1440
+          ? 84
+          : viewport.width >= 1024
+            ? 76
+            : 56
       return computeSokobanTileSize({
         cols: game.cols,
         rows: game.rows,
         availableWidth,
         availableHeight,
         minTileSize: 22,
-        maxTileSize: 50,
+        maxTileSize,
       })
     }
 
@@ -502,6 +516,7 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, [
     viewport.width,
     viewport.height,
+    isExpanded,
     isSideBySide,
     isCompactLandscape,
     showFooterHints,
@@ -684,8 +699,9 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentColor={SOKOBAN_META?.accent ?? '#14b8a6'}
       accentRgb={SOKOBAN_META?.accentRgb ?? '20, 184, 166'}
       onClose={onClose}
-      maxWidth={760}
+      maxWidth="min(94vw, 1080px)"
       compactBody
+      onExpandedChange={setIsExpanded}
       hints={showFooterHints ? SOKOBAN_HINTS : undefined}
       headerActions={
         <div className={styles.headerScorePill} aria-label={`总积分 ${displayHighScore}`}>
@@ -702,6 +718,7 @@ export const Sokoban: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           [styles.shellSideBySide]: isSideBySide,
           [styles.shellCompactLandscape]: isCompactLandscape,
         })}
+        data-expanded={isExpanded ? 'true' : 'false'}
         data-sokoban-layout={isSideBySide ? 'side' : 'stacked'}
       >
         {/* Level selector pills with star progress */}

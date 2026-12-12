@@ -1,4 +1,5 @@
 export { GameModal } from './GameModal'
+export { useGameModalExpanded } from './gameModalContext'
 export type { GameModalProps, GameModalHint, GameModalSize } from './GameModal'
 
 export { useHiDpiCanvas } from './useHiDpiCanvas'
