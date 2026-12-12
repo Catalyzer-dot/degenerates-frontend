@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>塔防 · Godot 4.3 WebGL2</title>
+		<style>
+*, *::before, *::after {
+	box-sizing: border-box;
+}
+
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	width: 100%;
+	height: 100%;
+}
+
+body {
+	color: #f8fafc;
+	background-color: #08090c;
+	font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+	overflow: hidden;
+	touch-action: none;
+	-webkit-font-smoothing: antialiased;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	background:
+		radial-gradient(ellipse 65% 50% at 50% 35%, rgba(94, 106, 210, 0.16), transparent 70%),
+		radial-gradient(ellipse 55% 45% at 50% 65%, rgba(56, 189, 248, 0.09), transparent 72%),
+		#08090c;
+	visibility: hidden;
+}
+
+.loader-card {
+	position: relative;
+	width: 100%;
+	max-width: 400px;
+	padding: 28px 24px 24px;
+	border-radius: 16px;
+	background: linear-gradient(180deg, rgba(18, 20, 26, 0.96) 0%, rgba(12, 14, 20, 0.98) 100%);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.08),
+		0 24px 64px rgba(0, 0, 0, 0.72),
+		0 0 0 1px rgba(56, 189, 248, 0.08);
+	text-align: center;
+	overflow: hidden;
+}
+
+.loader-card::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 16%;
+	right: 16%;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, rgba(94, 106, 210, 0.85), rgba(56, 189, 248, 0.9), transparent);
+}
+
+.loader-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 14px;
+	padding: 4px 11px;
+	border-radius: 999px;
+	background: rgba(94, 106, 210, 0.16);
+	border: 1px solid rgba(94, 106, 210, 0.45);
+	color: #c7d2fe;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+}
+
+.loader-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: #38bdf8;
+	box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+}
+
+.loader-title {
+	margin: 0 0 18px;
+	font-size: 18px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	color: #f8fafc;
+}
+
+#status-progress-wrap {
+	display: none;
+}
+
+.progress-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
+	font-size: 12px;
+}
+
+#status-stage {
+	color: #94a3b8;
+}
+
+#status-percent {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+	color: #7dd3fc;
+}
+
+.progress-track {
+	width: 100%;
+	height: 8px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.07);
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	overflow: hidden;
+	margin-bottom: 12px;
+}
+
+#status-progress-fill {
+	position: relative;
+	width: 0%;
+	height: 100%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, #5e6ad2 0%, #38bdf8 100%);
+	box-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
+	transition: width 0.18s ease;
+}
+
+#status-progress-fill::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.38) 50%, transparent 100%);
+	animation: shimmer 1.5s linear infinite;
+}
+
+#status-progress-fill.indeterminate {
+	width: 40%;
+	animation: indeterminate 1.35s ease-in-out infinite;
+}
+
+#status-progress {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.loader-sub {
+	margin: 0;
+	font-size: 12px;
+	color: #64748b;
+	font-variant-numeric: tabular-nums;
+}
+
+#status-notice {
+	display: none;
+	margin-top: 8px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	background: rgba(244, 63, 94, 0.14);
+	border: 1px solid rgba(251, 113, 133, 0.42);
+	color: #fecdd3;
+	font-size: 13px;
+	line-height: 1.5;
+	text-align: left;
+	word-break: break-word;
+}
+
+@keyframes shimmer {
+	0% { transform: translateX(-100%); }
+	100% { transform: translateX(100%); }
+}
+
+@keyframes indeterminate {
+	0% { transform: translateX(-100%); }
+	100% { transform: translateX(280%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#status-progress-fill,
+	#status-progress-fill::after,
+	#status-progress-fill.indeterminate {
+		transition: none;
+		animation: none;
+	}
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+		<link rel="apple-touch-icon" href="index.apple-touch-icon.png" />
+	</head>
+	<body>
+		<canvas id="canvas">
+			当前浏览器不支持 HTML5 Canvas，请升级后重试。
+		</canvas>
+
+		<noscript>
+			请启用 JavaScript 以运行 Godot 塔防引擎。
+		</noscript>
+
+		<div id="status" role="status" aria-live="polite">
+			<div class="loader-card">
+				<div class="loader-badge">
+					<span class="loader-dot" aria-hidden="true"></span>
+					<span>GODOT 4.3 · WEBGL2</span>
+				</div>
+				<h1 class="loader-title">塔防 · 深空战术引擎</h1>
+				<div id="status-progress-wrap">
+					<div class="progress-meta">
+						<span id="status-stage">正在初始化 WebAssembly 运行时…</span>
+						<span id="status-percent">0%</span>
+					</div>
+					<div class="progress-track" aria-hidden="true">
+						<div id="status-progress-fill" class="indeterminate"></div>
+					</div>
+					<progress id="status-progress" max="100" value="0"></progress>
+					<p class="loader-sub" id="status-bytes">首次加载引擎可能需要数秒，请稍候…</p>
+				</div>
+				<div id="status-notice"></div>
+			</div>
+		</div>
+
+		<script src="index.js?v=20261212"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":218624,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgressWrap = document.getElementById('status-progress-wrap');
+	const statusProgress = document.getElementById('status-progress');
+	const statusProgressFill = document.getElementById('status-progress-fill');
+	const statusStage = document.getElementById('status-stage');
+	const statusPercent = document.getElementById('status-percent');
+	const statusBytes = document.getElementById('status-bytes');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	// Track Web Audio contexts so host mute button can cleanly suspend/resume audio
+	const trackedAudioContexts = [];
+	let hostMuted = false;
+	const NativeAudioContext = window.AudioContext || window.webkitAudioContext;
+	if (typeof NativeAudioContext === 'function') {
+		const WrappedAudioContext = function (...args) {
+			const ctx = new NativeAudioContext(...args);
+			trackedAudioContexts.push(ctx);
+			if (hostMuted && typeof ctx.suspend === 'function') {
+				ctx.suspend().catch(() => {});
+			}
+			return ctx;
+		};
+		WrappedAudioContext.prototype = NativeAudioContext.prototype;
+		if (window.AudioContext) {
+			window.AudioContext = WrappedAudioContext;
+		}
+		if (window.webkitAudioContext) {
+			window.webkitAudioContext = WrappedAudioContext;
+		}
+	}
+
+	window.addEventListener('message', function (event) {
+		if (event.origin !== window.location.origin) {
+			return;
+		}
+		const data = event.data;
+		if (!data || typeof data !== 'object' || data.type !== 'godot-td:mute') {
+			return;
+		}
+		hostMuted = Boolean(data.muted);
+		trackedAudioContexts.forEach(function (ctx) {
+			if (!ctx) return;
+			if (hostMuted && typeof ctx.suspend === 'function') {
+				ctx.suspend().catch(() => {});
+			} else if (!hostMuted && typeof ctx.resume === 'function') {
+				ctx.resume().catch(() => {});
+			}
+		});
+	});
+
+	function formatBytes(bytes) {
+		if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+		if (bytes < 1024) return bytes + ' B';
+		if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+		return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+	}
+
+	function postToHost(payload) {
+		try {
+			if (window.parent && window.parent !== window) {
+				window.parent.postMessage(payload, '*');
+			}
+		} catch (e) {
+			// Ignore cross-origin postMessage restrictions
+		}
+	}
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgressWrap.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		let message = '启动 Godot 引擎时发生未知错误';
+		if (err instanceof Error) {
+			message = err.message;
+		} else if (typeof err === 'string') {
+			message = err;
+		}
+		setStatusNotice(message);
+		setStatusMode('notice');
+		initializing = false;
+		postToHost({ type: 'godot-td:error', message: message });
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		const missingMsg = '无法启动游戏：当前浏览器缺少以下 Web 运行能力：\n' + missing.join('\n');
+		displayFailureNotice(missingMsg);
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					const pct = Math.min(100, Math.max(0, Math.round((current / total) * 100)));
+					statusProgress.value = current;
+					statusProgress.max = total;
+					statusProgressFill.classList.remove('indeterminate');
+					statusProgressFill.style.width = pct + '%';
+					statusPercent.textContent = pct + '%';
+					statusStage.textContent = pct >= 95 ? '正在编译渲染管线并进入战场…' : '正在加载深空战术资源…';
+					statusBytes.textContent = '已下载 ' + formatBytes(current) + ' / ' + formatBytes(total);
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+					statusProgressFill.classList.add('indeterminate');
+					statusProgressFill.style.width = '';
+					statusPercent.textContent = '…';
+					statusStage.textContent = '正在初始化 WebAssembly 运行时…';
+				}
+				postToHost({ type: 'godot-td:progress', loaded: current, total: total });
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+			postToHost({ type: 'godot-td:ready' });
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
