@@ -33,7 +33,6 @@ import {
   buyShopCard,
   buyShopPotion,
   buyShopRelic,
-  calculateAttackDamage,
   campfirePurifyCard,
   campfireRest,
   campfireUpgradeCard,
@@ -48,6 +47,7 @@ import {
   createNewRun,
   endPlayerTurn,
   enterMapNode,
+  estimateCardDamagePreview,
   finishRewardsAndReturnToMap,
   formatCardLiveDescription,
   getCardDef,
@@ -205,148 +205,6 @@ function isInteractiveFocusTarget(node: EventTarget | Element | null): boolean {
     return true
   }
   return node.closest('button, [role="button"]') !== null
-}
-
-/** Estimate direct damage (block + HP) a card will deal to a target enemy for live HP-bar preview */
-function estimateCardDamageOnEnemy(
-  card: CardInstance,
-  run: RunState,
-  enemy: EnemyState
-): { totalRaw: number; hpDamage: number; blockDamage: number; isTrueDamage: boolean } {
-  const combat = run.combat
-  if (!combat || enemy.hp <= 0) {
-    return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
-  }
-  const def = getCardDef(card.defId)
-  if (!def) {
-    return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
-  }
-  const p = combat.player
-  const u = card.upgraded
-
-  let plays = 1
-  if ((def.type === 'attack' || def.type === 'skill') && p.doublePlayCharges > 0) {
-    plays += 1
-  }
-  if (
-    hasRelic(run, 'dual_coprocessor') &&
-    !p.firstTwoCostUsedThisTurn &&
-    getEffectiveCardCost(card) >= 2 &&
-    def.type !== 'status'
-  ) {
-    plays += 1
-  }
-
-  // Piercing virus detonation (ignores block, does not trigger reactive armor)
-  if (def.id === 'kernel_detonate') {
-    const bioBonus = hasRelic(run, 'bio_amplifier') ? 1 : 0
-    let simVirus = enemy.virus
-    let simHp = enemy.hp
-    let totalRaw = 0
-    let hpDamage = 0
-
-    for (let playIdx = 0; playIdx < plays; playIdx++) {
-      if (simHp <= 0) break
-      if (u) {
-        simVirus += 3 + bioBonus
-      }
-      if (simVirus > 0) {
-        totalRaw += simVirus
-        const dealt = Math.min(simHp, simVirus)
-        hpDamage += dealt
-        simHp -= dealt
-      }
-    }
-
-    return {
-      totalRaw,
-      hpDamage,
-      blockDamage: 0,
-      isTrueDamage: true,
-    }
-  }
-
-  let baseDamage = 0
-  let hits = 0
-  let appliesVulnAfterPlay = 0
-
-  switch (def.id) {
-    case 'pulse_strike':
-      baseDamage = u ? 9 : 6
-      hits = 1
-      break
-    case 'armor_breaker':
-      baseDamage = u ? 10 : 8
-      hits = 1
-      appliesVulnAfterPlay = u ? 3 : 2
-      break
-    case 'swift_thrust':
-      baseDamage = u ? 6 : 4
-      hits = 1
-      break
-    case 'pulse_burst':
-      baseDamage = 3
-      hits = u ? 4 : 3
-      break
-    case 'echo_blade': {
-      const bonus = p.cardsPlayedThisTurn * (u ? 6 : 4)
-      baseDamage = (u ? 6 : 5) + bonus
-      hits = 1
-      break
-    }
-    case 'blade_storm':
-      baseDamage = 5
-      hits = u ? 3 : 2
-      break
-    case 'hyper_execution':
-      baseDamage = u ? 5 : 4
-      hits = 4
-      break
-    case 'shield_slam':
-      baseDamage = p.block
-      hits = 1
-      break
-    case 'corrupt_strike':
-      baseDamage = u ? 7 : 5
-      hits = 1
-      break
-    default:
-      return { totalRaw: 0, hpDamage: 0, blockDamage: 0, isTrueDamage: false }
-  }
-
-  let simBlock = enemy.block
-  let simHp = enemy.hp
-  let simVuln = enemy.vulnerable
-  let totalRaw = 0
-  let hpDamage = 0
-  let blockDamage = 0
-
-  for (let playIdx = 0; playIdx < plays; playIdx++) {
-    if (simHp <= 0) break
-    const perHit = calculateAttackDamage(baseDamage, p.strength, p.weak, simVuln)
-    for (let hitIdx = 0; hitIdx < hits; hitIdx++) {
-      if (simHp <= 0) break
-      if (perHit > 0) {
-        totalRaw += perHit
-        const absorbed = Math.min(simBlock, perHit)
-        simBlock -= absorbed
-        blockDamage += absorbed
-        const overflow = perHit - absorbed
-        const dealtHp = Math.min(simHp, overflow)
-        simHp -= dealtHp
-        hpDamage += dealtHp
-      }
-      // Reactive armor adds block after each survived attack hit for subsequent hits
-      if (simHp > 0 && enemy.reactiveArmor > 0) {
-        simBlock += enemy.reactiveArmor
-      }
-    }
-    if (simHp > 0 && appliesVulnAfterPlay > 0) {
-      simVuln += appliesVulnAfterPlay
-    }
-  }
-
-  return { totalRaw, hpDamage, blockDamage, isTrueDamage: false }
 }
 
 /** Highlight numbers in upgraded card descriptions with emerald #34d399 */
@@ -517,31 +375,39 @@ const CardTile: React.FC<CardTileProps> = ({
 interface SpireMapBoardProps {
   run: RunState
   interactive: boolean
+  isWideDesktop?: boolean
   onSelectNode?: (nodeId: string) => void
 }
 
-const MAP_LANE_Y: Record<0 | 1 | 2, number> = { 0: 46, 1: 112, 2: 178 }
+const MAP_LANE_Y_COMPACT: Record<0 | 1 | 2, number> = { 0: 46, 1: 112, 2: 178 }
+const MAP_LANE_Y_WIDE: Record<0 | 1 | 2, number> = { 0: 56, 1: 136, 2: 216 }
 
-const SpireMapBoard: React.FC<SpireMapBoardProps> = ({ run, interactive, onSelectNode }) => {
+const SpireMapBoard: React.FC<SpireMapBoardProps> = ({
+  run,
+  interactive,
+  isWideDesktop = false,
+  onSelectNode,
+}) => {
   const mapSvgUid = `map-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const reachableIds = useMemo(() => new Set(getReachableNodeIds(run)), [run])
 
   // Horizontal layout across 12 floors (x: floor 1..12, y: lane 0..2)
-  const floorStepX = 74
-  const padX = 48
+  const floorStepX = isWideDesktop ? 94 : 74
+  const padX = isWideDesktop ? 56 : 48
   const svgWidth = padX * 2 + 11 * floorStepX
-  const svgHeight = 224
+  const svgHeight = isWideDesktop ? 272 : 224
+  const laneY = isWideDesktop ? MAP_LANE_Y_WIDE : MAP_LANE_Y_COMPACT
 
   const nodePos = useMemo(() => {
     const map = new Map<string, { x: number; y: number }>()
     for (const node of run.map) {
       map.set(node.id, {
         x: padX + (node.floor - 1) * floorStepX,
-        y: MAP_LANE_Y[node.lane],
+        y: laneY[node.lane],
       })
     }
     return map
-  }, [run.map])
+  }, [run.map, floorStepX, padX, laneY])
 
   const nodeById = useMemo(() => {
     const map = new Map<string, MapNode>()
@@ -767,6 +633,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     height: typeof window !== 'undefined' ? window.innerHeight : 800,
   }))
   const [handTrayWidth, setHandTrayWidth] = useState<number>(0)
+  const [isTheaterExpanded, setIsTheaterExpanded] = useState(false)
 
   const lastRecordedScoreRef = useRef<number>(highScore)
   const combatStageRef = useRef<HTMLDivElement | null>(null)
@@ -1422,13 +1289,21 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
     const baseByCount =
       count === 6 ? -18 : count === 7 ? -28 : count === 8 ? -38 : count === 9 ? -48 : -58
     if (handTrayWidth <= 0) return baseByCount
-    const cardWidth = viewportSize.height <= 760 ? 138 : 148
+    const cardWidth =
+      viewportSize.height <= 760
+        ? 138
+        : viewportSize.width >= 1520 && viewportSize.height >= 960
+          ? 186
+          : viewportSize.width >= 1100 && viewportSize.height >= 820
+            ? 172
+            : 148
     const usableWidth = Math.max(360, handTrayWidth - 28)
     const fitOverlap = Math.floor((usableWidth - count * cardWidth) / (count - 1))
-    return Math.max(-74, Math.min(baseByCount, fitOverlap))
-  }, [run.combat?.hand.length, handTrayWidth, viewportSize.height])
+    return Math.max(-96, Math.min(baseByCount, fitOverlap))
+  }, [run.combat?.hand.length, handTrayWidth, viewportSize.height, viewportSize.width])
 
   const showDesktopHints = viewportSize.width > 760 && viewportSize.height > 540
+  const isWideDesktop = viewportSize.width >= 1200 && viewportSize.height >= 820
   const selectedCardDef = selectedCard ? getCardDef(selectedCard.defId) : null
 
   return (
@@ -1437,9 +1312,10 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
       categoryLabel="肉鸽卡牌"
       accentColor="#e11d48"
       accentRgb="225, 29, 72"
-      maxWidth={1120}
+      maxWidth={viewportSize.width >= 1600 ? 'min(95vw, 1560px)' : 'min(95vw, 1440px)'}
       compactBody
       closeOnEsc={false}
+      onExpandedChange={setIsTheaterExpanded}
       headerActions={headerActions}
       hints={showDesktopHints ? GAME_HINTS : undefined}
       className={styles.spireModal}
@@ -1450,6 +1326,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
         className={classNames(styles.spireShell, {
           [styles.bossKillShake]: combatFx.bossKillShake,
         })}
+        data-expanded={isTheaterExpanded ? 'true' : 'false'}
         data-phase={run.phase}
         data-act={run.act}
       >
@@ -1653,6 +1530,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                   <SpireMapBoard
                     run={run}
                     interactive
+                    isWideDesktop={isWideDesktop}
                     onSelectNode={(nodeId) => commitRun(enterMapNode(run, nodeId))}
                   />
                 </div>
@@ -1936,7 +1814,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                             (previewDef.target === 'enemy' && activeAimEnemyUid === enemy.uid))
                         const dmgPreview =
                           isPreviewAffected && previewCard
-                            ? estimateCardDamageOnEnemy(previewCard, run, enemy)
+                            ? estimateCardDamagePreview(run.combat!, run, previewCard, enemy.uid)
                             : null
 
                         const enemyHpPct = Math.max(
@@ -1944,11 +1822,14 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                           Math.min(100, (enemy.hp / enemy.maxHp) * 100)
                         )
                         const previewHpPct =
-                          dmgPreview && dmgPreview.hpDamage > 0
-                            ? Math.min(enemyHpPct, (dmgPreview.hpDamage / enemy.maxHp) * 100)
+                          dmgPreview && dmgPreview.expectedHpDamage > 0
+                            ? Math.min(
+                                enemyHpPct,
+                                (dmgPreview.expectedHpDamage / enemy.maxHp) * 100
+                              )
                             : 0
                         const isPredictedKill =
-                          dmgPreview !== null && dmgPreview.hpDamage >= enemy.hp && enemy.hp > 0
+                          dmgPreview !== null && dmgPreview.killsTarget && enemy.hp > 0
 
                         return (
                           <div
@@ -2127,7 +2008,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                                 <span className={styles.hpText}>
                                   HP {enemy.hp} / {enemy.maxHp}
                                 </span>
-                                {dmgPreview && dmgPreview.totalRaw > 0 && (
+                                {dmgPreview && dmgPreview.rawTotalDamage > 0 && (
                                   <span
                                     className={classNames(styles.hpPreviewTag, {
                                       [styles.hpPreviewKill]: isPredictedKill,
@@ -2135,7 +2016,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                                   >
                                     {isPredictedKill
                                       ? '斩杀!'
-                                      : `预计 -${dmgPreview.totalRaw}${dmgPreview.blockDamage > 0 ? ` (破甲${dmgPreview.blockDamage})` : ''}`}
+                                      : `预计 -${dmgPreview.rawTotalDamage}${dmgPreview.blockedDamage > 0 ? ` (破甲${dmgPreview.blockedDamage})` : ''}`}
                                   </span>
                                 )}
                               </div>
@@ -2147,7 +2028,7 @@ export const CyberSpire: React.FC<CyberSpireProps> = ({ onClose }) => {
                                   type="button"
                                   className={classNames(styles.statusPill, styles.statusBlock, {
                                     [styles.statusBlockChipPreview]: Boolean(
-                                      dmgPreview && dmgPreview.blockDamage > 0
+                                      dmgPreview && dmgPreview.blockedDamage > 0
                                     ),
                                   })}
                                   onClick={(e) => {

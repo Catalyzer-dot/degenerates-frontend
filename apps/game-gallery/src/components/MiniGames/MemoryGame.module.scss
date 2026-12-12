@@ -21,13 +21,13 @@
 .gameContainer {
   --memory-cols: 4;
   --memory-rows: 4;
-  --memory-base-max: 448px;
-  --memory-chrome-h: 298px;
+  --memory-base-max: 680px;
+  --memory-chrome-h: 274px;
   --memory-height-bound: calc(
-    (100vh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
+    (92vh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
   );
   --memory-height-bound: calc(
-    (100dvh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
+    (92dvh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
   );
   --memory-stage-width: min(100%, var(--memory-base-max), max(240px, var(--memory-height-bound)));
 
@@ -38,8 +38,23 @@
   align-items: center;
   gap: 0.62rem;
 
-  @media (max-height: 760px) {
+  &[data-expanded='true'] {
+    --memory-height-bound: calc(
+      (96vh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
+    );
+    --memory-height-bound: calc(
+      (96dvh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
+    );
+  }
+
+  @media (max-height: 820px) {
     --memory-chrome-h: 244px;
+    --memory-height-bound: calc(
+      (100vh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
+    );
+    --memory-height-bound: calc(
+      (100dvh - var(--memory-chrome-h)) * var(--memory-cols) / var(--memory-rows)
+    );
     gap: 0.44rem;
   }
 
@@ -359,8 +374,8 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--memory-cols, 4), minmax(0, 1fr));
-  gap: clamp(6px, 1.8vw, 11px);
-  padding: clamp(8px, 2vw, 13px);
+  gap: clamp(6px, 1.5vw, 14px);
+  padding: clamp(8px, 1.8vw, 16px);
   width: 100%;
   box-sizing: border-box;
   border-radius: inherit;

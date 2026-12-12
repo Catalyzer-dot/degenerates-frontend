@@ -1776,6 +1776,7 @@ export const Breakout: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   )
   const engineRef = useRef<BreakoutEngineState>(initialEngine)
   const [hud, setHud] = useState<HudSnapshot>(() => makeHudSnapshot(initialEngine))
+  const [isExpanded, setIsExpanded] = useState(false)
 
   const keysRef = useRef({ left: false, right: false })
   const activePointerIdRef = useRef<number | null>(null)
@@ -1790,7 +1791,9 @@ export const Breakout: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { canvasRef, metrics, getContext, clientToLogical } = useHiDpiCanvas({
     logicalWidth: CANVAS_WIDTH,
     logicalHeight: CANVAS_HEIGHT,
+    maxDpr: 3,
     containerRef: boardContainerRef,
+    allowUpscale: true,
   })
 
   useEffect(() => {
@@ -1807,7 +1810,7 @@ export const Breakout: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, [])
 
   const ensureSprites = useCallback((): BreakoutSpriteCache => {
-    const dpr = Math.max(1, metrics.dpr || 1)
+    const dpr = Math.max(1, metrics.backingScale || metrics.dpr || 1)
     const dprKey = Math.round(dpr * 100)
     const existing = spritesRef.current
     if (existing && existing.dprKey === dprKey) {
@@ -1816,7 +1819,7 @@ export const Breakout: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const next = buildBreakoutSpriteCache(dpr)
     spritesRef.current = next
     return next
-  }, [metrics.dpr])
+  }, [metrics.backingScale, metrics.dpr])
 
   const drawCurrentFrame = useCallback(
     (ctxOverride?: CanvasRenderingContext2D | null) => {
@@ -2679,11 +2682,12 @@ export const Breakout: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentRgb={breakoutMeta?.accentRgb ?? '99, 102, 241'}
       headerActions={headerActions}
       hints={BREAKOUT_HINTS}
-      maxWidth={648}
+      maxWidth="min(94vw, 1040px)"
       compactBody
+      onExpandedChange={setIsExpanded}
       onClose={onClose}
     >
-      <div className={styles.stageShell}>
+      <div className={styles.stageShell} data-expanded={isExpanded ? 'true' : 'false'}>
         <div className={styles.statsBar} aria-label="游戏状态栏">
           <div className={styles.stat}>
             <span className={styles.statLabel}>得分</span>

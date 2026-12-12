@@ -107,12 +107,16 @@
 
 .stageWrapper {
   width: 100%;
-  max-height: calc(100vh - 190px);
-  max-height: calc(100dvh - 190px);
+  max-height: calc(100vh - 144px);
+  max-height: calc(100dvh - 144px);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+
+  &[data-expanded='true'] {
+    max-height: calc(96dvh - 130px);
+  }
 
   @media (max-width: 640px) {
     max-height: calc(100vh - 168px);

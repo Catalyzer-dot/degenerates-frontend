@@ -14,6 +14,8 @@ export interface HiDpiCanvasMetrics {
   physicalHeight: number
   dpr: number
   scale: number
+  /** Effective backing-buffer pixel scale (physicalWidth / logicalWidth), accounting for upscale + DPR. */
+  backingScale: number
 }
 
 export interface UseHiDpiCanvasOptions {
@@ -21,7 +23,7 @@ export interface UseHiDpiCanvasOptions {
   logicalWidth: number
   /** Logical coordinate space height (in CSS-like game units). */
   logicalHeight: number
-  /** Upper clamp for devicePixelRatio to balance crispness and mobile GPU fill-rate. Defaults to 2.5 (clamped to [1, 3]). */
+  /** Upper clamp for effective pixel ratio (dpr * max(1, scale)). Defaults to 3 (clamped to [1, 3.5]). */
   maxDpr?: number
   /** Optional container ref whose inner box constrains the canvas CSS size. Defaults to canvas.parentElement. */
   containerRef?: RefObject<HTMLElement | null>
@@ -48,9 +50,15 @@ export interface UseHiDpiCanvasResult {
 
 function getClampedDpr(maxDpr: number): number {
   if (typeof window === 'undefined') return 1
-  const safeMax = Math.min(3, Math.max(1, maxDpr))
+  const safeMax = Math.min(3.5, Math.max(1, maxDpr))
   const raw = window.devicePixelRatio || 1
   return Math.min(safeMax, Math.max(1, raw))
+}
+
+function getEffectiveBackingScale(scale: number, dpr: number, maxDpr: number): number {
+  const safeMax = Math.min(3.5, Math.max(1, maxDpr))
+  const safeScale = Number.isFinite(scale) && scale > 0 ? Math.max(1, scale) : 1
+  return Math.min(safeMax, safeScale * dpr)
 }
 
 function computeDisplaySize(
@@ -106,7 +114,7 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
   const {
     logicalWidth,
     logicalHeight,
-    maxDpr = 2.5,
+    maxDpr = 3,
     containerRef,
     maxDisplayWidth,
     maxDisplayHeight,
@@ -131,6 +139,7 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
     physicalHeight: Math.round(logicalHeight * initialDpr),
     dpr: initialDpr,
     scale: 1,
+    backingScale: initialDpr,
   }))
 
   const metricsRef = useRef(metrics)
@@ -172,8 +181,11 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
       allowUpscale
     )
 
-    const physicalWidth = Math.max(1, Math.round(logicalWidth * dpr))
-    const physicalHeight = Math.max(1, Math.round(logicalHeight * dpr))
+    const targetBackingScale = getEffectiveBackingScale(scale, dpr, maxDpr)
+    const physicalWidth = Math.max(1, Math.round(logicalWidth * targetBackingScale))
+    const physicalHeight = Math.max(1, Math.round(logicalHeight * targetBackingScale))
+    const transformX = physicalWidth / logicalWidth
+    const transformY = physicalHeight / logicalHeight
 
     if (canvas.width !== physicalWidth) {
       canvas.width = physicalWidth
@@ -187,7 +199,7 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
 
     const ctx = canvas.getContext('2d')
     if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.setTransform(transformX, 0, 0, transformY, 0, 0)
     }
 
     const nextMetrics: HiDpiCanvasMetrics = {
@@ -197,8 +209,9 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
       displayHeight,
       physicalWidth,
       physicalHeight,
-      dpr,
+      dpr: targetBackingScale,
       scale,
+      backingScale: transformX,
     }
 
     const prev = metricsRef.current
@@ -209,7 +222,9 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
       prev.displayHeight !== nextMetrics.displayHeight ||
       prev.physicalWidth !== nextMetrics.physicalWidth ||
       prev.physicalHeight !== nextMetrics.physicalHeight ||
-      prev.dpr !== nextMetrics.dpr
+      prev.dpr !== nextMetrics.dpr ||
+      prev.scale !== nextMetrics.scale ||
+      prev.backingScale !== nextMetrics.backingScale
 
     if (changed) {
       metricsRef.current = nextMetrics
@@ -233,8 +248,9 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
     if (!canvas) return null
 
     const dpr = getClampedDpr(maxDpr)
-    const physicalWidth = Math.max(1, Math.round(logicalWidth * dpr))
-    const physicalHeight = Math.max(1, Math.round(logicalHeight * dpr))
+    const targetBackingScale = getEffectiveBackingScale(metricsRef.current.scale, dpr, maxDpr)
+    const physicalWidth = Math.max(1, Math.round(logicalWidth * targetBackingScale))
+    const physicalHeight = Math.max(1, Math.round(logicalHeight * targetBackingScale))
 
     if (canvas.width !== physicalWidth || canvas.height !== physicalHeight) {
       return syncCanvas()
@@ -242,7 +258,7 @@ export function useHiDpiCanvas(options: UseHiDpiCanvasOptions): UseHiDpiCanvasRe
 
     const ctx = canvas.getContext('2d')
     if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.setTransform(canvas.width / logicalWidth, 0, 0, canvas.height / logicalHeight, 0, 0)
     }
     return ctx
   }, [logicalHeight, logicalWidth, maxDpr, syncCanvas])

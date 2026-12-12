@@ -74,11 +74,11 @@
 }
 
 .statsBar {
-  width: min(100%, 400px, calc((100dvh - 232px) * 2 / 3));
+  width: min(100%, var(--fc-stage-w, 560px), calc((100dvh - 194px) * 2 / 3));
   min-width: min(100%, 272px);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.38rem;
+  gap: 0.42rem;
 
   @media (max-width: 640px) {
     width: min(100%, 400px, calc((100dvh - 204px) * 2 / 3));
@@ -178,7 +178,7 @@
 
 .boardViewport {
   position: relative;
-  width: min(100%, 400px, calc((100dvh - 232px) * 2 / 3));
+  width: min(100%, var(--fc-stage-w, 560px), calc((100dvh - 194px) * 2 / 3));
   aspect-ratio: 2 / 3;
   display: flex;
   align-items: center;

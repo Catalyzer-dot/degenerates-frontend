@@ -1,11 +1,31 @@
 .container {
+  --match3-stage-w: min(100%, 880px, max(240px, calc((92vh - 228px) * 11 / 9)));
+  --match3-stage-w: min(100%, 880px, max(240px, calc((92dvh - 228px) * 11 / 9)));
+
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
 
+  &[data-expanded='true'] {
+    --match3-stage-w: min(100%, 1160px, max(240px, calc((96vh - 228px) * 11 / 9)));
+    --match3-stage-w: min(100%, 1160px, max(240px, calc((96dvh - 228px) * 11 / 9)));
+  }
+
+  @media (max-height: 820px) {
+    --match3-stage-w: min(100%, 880px, max(240px, calc((100vh - 264px) * 11 / 9)));
+    --match3-stage-w: min(100%, 880px, max(240px, calc((100dvh - 264px) * 11 / 9)));
+  }
+
+  @media (max-width: 520px) {
+    --match3-stage-w: min(100%, max(240px, calc((100vh - 286px) * 11 / 9)));
+    --match3-stage-w: min(100%, max(240px, calc((100dvh - 286px) * 11 / 9)));
+  }
+
   @media (max-height: 560px) {
+    --match3-stage-w: min(100%, 560px, max(220px, calc((100vh - 188px) * 11 / 9)));
+    --match3-stage-w: min(100%, 560px, max(220px, calc((100dvh - 188px) * 11 / 9)));
     gap: 0.3rem;
   }
 }
@@ -62,10 +82,10 @@
 
 .hudBar {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--match3-stage-w);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.45rem;
+  gap: 0.48rem;
 
   @media (max-width: 520px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -182,7 +202,7 @@
 
 .timeProgressTrack {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--match3-stage-w);
   height: 5px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.9);
@@ -216,7 +236,7 @@
 
 .toolBar {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--match3-stage-w);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -392,8 +412,7 @@
  */
 .boardFrame {
   position: relative;
-  width: min(100%, 640px, max(240px, calc((100vh - 274px) * 11 / 9)));
-  width: min(100%, 640px, max(240px, calc((100dvh - 274px) * 11 / 9)));
+  width: var(--match3-stage-w);
   border-radius: 14px;
   background:
     radial-gradient(ellipse 80% 55% at 50% 0%, rgba(236, 72, 153, 0.11), transparent 68%),
@@ -407,14 +426,7 @@
     0 12px 32px rgba(0, 0, 0, 0.45);
 
   @media (max-width: 520px) {
-    width: min(100%, max(240px, calc((100vh - 286px) * 11 / 9)));
-    width: min(100%, max(240px, calc((100dvh - 286px) * 11 / 9)));
     border-radius: 12px;
-  }
-
-  @media (max-height: 560px) {
-    width: min(100%, 560px, max(220px, calc((100vh - 188px) * 11 / 9)));
-    width: min(100%, 560px, max(220px, calc((100dvh - 188px) * 11 / 9)));
   }
 }
 

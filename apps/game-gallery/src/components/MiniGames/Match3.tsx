@@ -112,6 +112,7 @@ export const Match3: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   )
   const [matchBursts, setMatchBursts] = useState<MatchBurstVisual[]>([])
   const [mismatchVisual, setMismatchVisual] = useState<MismatchVisual | null>(null)
+  const [isExpanded, setIsExpanded] = useState(false)
 
   const gemIdPrefix = useId().replace(/:/g, '')
 
@@ -597,8 +598,9 @@ export const Match3: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentColor={gameMeta?.accent ?? '#ec4899'}
       accentRgb={gameMeta?.accentRgb ?? '236, 72, 153'}
       onClose={onClose}
-      maxWidth="lg"
+      maxWidth="min(92vw, 960px)"
       compactBody
+      onExpandedChange={setIsExpanded}
       hints={MODAL_HINTS}
       headerActions={
         <div className={styles.headerActionGroup}>
@@ -628,7 +630,7 @@ export const Match3: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
       }
     >
-      <div className={styles.container}>
+      <div className={styles.container} data-expanded={isExpanded ? 'true' : 'false'}>
         <Match3GemDefs idPrefix={gemIdPrefix} />
 
         <div className={styles.hudBar} aria-live="polite">

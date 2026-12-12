@@ -53,7 +53,7 @@ const FLAPPY_HINTS: readonly GameModalHint[] = [
   { keys: ['Esc'], label: '退出' },
 ]
 
-function computeMaxCanvasHeight(): number {
+function computeMaxCanvasHeight(expanded: boolean): number {
   if (typeof window === 'undefined') {
     return CANVAS_HEIGHT
   }
@@ -61,9 +61,22 @@ function computeMaxCanvasHeight(): number {
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight
   const isShortLandscape = viewportHeight <= 520
   const isCompactWidth = viewportWidth <= 640
-  // Reserve vertical space for GameModal backdrop padding, header, hints footer, and compact body padding
-  const modalChromeHeight = isShortLandscape ? 136 : isCompactWidth ? 168 : 190
-  return Math.max(200, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - modalChromeHeight)))
+  if (isShortLandscape) {
+    return Math.max(200, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - 136)))
+  }
+  if (isCompactWidth) {
+    return Math.max(200, Math.min(CANVAS_HEIGHT, Math.floor(viewportHeight - 168)))
+  }
+  // Laptop short height (e.g. 1280x720 / 1366x768) keeps full zero-overflow budget
+  if (viewportHeight <= 820) {
+    return Math.max(240, Math.floor(viewportHeight - 154))
+  }
+  // Desktop 1080p / 2K / 4K: upscale smoothly while respecting dvh & theater mode
+  const verticalBudget = expanded
+    ? Math.floor(viewportHeight * 0.96 - 132)
+    : Math.floor(viewportHeight * 0.92 - 138)
+  const cap = expanded ? 1160 : 860
+  return Math.max(CANVAS_HEIGHT, Math.min(cap, verticalBudget))
 }
 
 function toHudSnapshot(engine: FlappyEngineState): FlappyHudSnapshot {
@@ -320,7 +333,10 @@ export const FlappyBird: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     reducedMotionRef.current = Boolean(prefersReducedMotion)
   }, [prefersReducedMotion])
 
-  const [maxCanvasHeight, setMaxCanvasHeight] = useState<number>(() => computeMaxCanvasHeight())
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [maxCanvasHeight, setMaxCanvasHeight] = useState<number>(() =>
+    computeMaxCanvasHeight(false)
+  )
 
   const [initialEngine] = useState<FlappyEngineState>(() =>
     createInitialEngineState(readMiniGameHighScore('flappy') ?? 0)
@@ -353,13 +369,16 @@ export const FlappyBird: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     })
   }, [])
 
+  const maxCanvasWidth = Math.round((maxCanvasHeight * CANVAS_WIDTH) / CANVAS_HEIGHT)
+
   const { canvasRef, metrics, getContext } = useHiDpiCanvas({
     logicalWidth: CANVAS_WIDTH,
     logicalHeight: CANVAS_HEIGHT,
     maxDpr: 3,
     containerRef: stageWrapperRef,
-    maxDisplayWidth: CANVAS_WIDTH,
+    maxDisplayWidth: maxCanvasWidth,
     maxDisplayHeight: maxCanvasHeight,
+    allowUpscale: true,
   })
 
   const getContextRef = useRef(getContext)
@@ -372,12 +391,13 @@ export const FlappyBird: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     syncHudRef.current = syncHud
   }, [syncHud])
 
-  // Track viewport size changes so the 2:3 stage always fits within one screen (720p/768p/320px/375px/landscape)
+  // Track viewport size & theater mode so the 2:3 stage scales smoothly across 720p/1080p/2K/4K/mobile
   useEffect(() => {
     const updateMaxHeight = () => {
-      setMaxCanvasHeight(computeMaxCanvasHeight())
+      setMaxCanvasHeight(computeMaxCanvasHeight(isExpanded))
     }
 
+    updateMaxHeight()
     window.addEventListener('resize', updateMaxHeight)
     const visualViewport = window.visualViewport
     visualViewport?.addEventListener('resize', updateMaxHeight)
@@ -386,7 +406,7 @@ export const FlappyBird: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       window.removeEventListener('resize', updateMaxHeight)
       visualViewport?.removeEventListener('resize', updateMaxHeight)
     }
-  }, [])
+  }, [isExpanded])
 
   const performFlap = useCallback(() => {
     const current = engineRef.current
@@ -627,11 +647,16 @@ export const FlappyBird: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       accentRgb={FLAPPY_META?.accentRgb ?? '6, 182, 212'}
       headerActions={headerActions}
       hints={FLAPPY_HINTS}
-      maxWidth={460}
+      maxWidth={Math.max(480, maxCanvasWidth + 72)}
       compactBody
+      onExpandedChange={setIsExpanded}
       onClose={onClose}
     >
-      <div ref={stageWrapperRef} className={styles.stageWrapper}>
+      <div
+        ref={stageWrapperRef}
+        className={styles.stageWrapper}
+        data-expanded={isExpanded ? 'true' : 'false'}
+      >
         <div
           className={styles.gameBoard}
           data-game-state={hud.gameState}

@@ -1205,7 +1205,7 @@ function drawItemSpriteArt(ctx: CanvasRenderingContext2D, type: ItemType): void 
 }
 
 function getOrBuildAtlas(dpr: number): SpriteAtlas | null {
-  const quantizedDpr = clamp(Math.round(dpr * 2) / 2, 1, 2.5)
+  const quantizedDpr = clamp(Math.round(dpr * 2) / 2, 1, 3)
   if (cachedAtlas && cachedAtlas.dpr === quantizedDpr) {
     return cachedAtlas
   }
