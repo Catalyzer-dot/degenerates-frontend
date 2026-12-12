@@ -42,6 +42,22 @@ visible = false
 color = Color(0.1, 0.14, 0.22, 1)
 polygon = PackedVector2Array(-14, -20, 14, -20, 20, -14, 20, 14, 14, 20, -14, 20, -20, 14, -20, -14)
 
+[node name="UpgradeRingSprite" type="Sprite2D" parent="."]
+visible = false
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="UpgradeRingGlow" type="Sprite2D" parent="."]
+visible = false
+material = SubResource("additive_mat")
+modulate = Color(1, 1, 1, 0.36)
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="BaseSprite" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
 [node name="Turret" type="Node2D" parent="."]
 
 [node name="TurretSprite" type="Polygon2D" parent="Turret"]
@@ -49,49 +65,97 @@ visible = false
 color = Color(0.22, 0.74, 0.97, 1)
 polygon = PackedVector2Array(-10, -8, 25, -5, 25, 5, -10, 8)
 
+[node name="BarrelRig" type="Node2D" parent="Turret"]
+
+[node name="BarrelSprite" type="Sprite2D" parent="Turret/BarrelRig"]
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="BarrelLeft" type="Sprite2D" parent="Turret"]
+visible = false
+position = Vector2(0, -4.4)
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="BarrelRight" type="Sprite2D" parent="Turret"]
+visible = false
+position = Vector2(0, 4.4)
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="TurretHeadSprite" type="Sprite2D" parent="Turret"]
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
 [node name="Muzzle" type="Marker2D" parent="Turret"]
 position = Vector2(26, 0)
 
 [node name="MuzzleFlash" type="CPUParticles2D" parent="Turret/Muzzle"]
 material = SubResource("additive_mat")
 emitting = false
-amount = 9
-lifetime = 0.22
+amount = 6
+lifetime = 0.18
 one_shot = true
 explosiveness = 1.0
 local_coords = false
 texture = SubResource("soft_glow_tex")
 emission_shape = 1
-emission_sphere_radius = 2.5
+emission_sphere_radius = 1.8
 direction = Vector2(1, 0)
-spread = 32.0
+spread = 24.0
 gravity = Vector2(0, 0)
-initial_velocity_min = 85.0
-initial_velocity_max = 165.0
-damping_min = 140.0
-damping_max = 220.0
-scale_amount_min = 0.18
-scale_amount_max = 0.44
+initial_velocity_min = 75.0
+initial_velocity_max = 145.0
+damping_min = 160.0
+damping_max = 240.0
+scale_amount_min = 0.14
+scale_amount_max = 0.32
 color_ramp = SubResource("muzzle_ramp")
 
+[node name="MuzzleFlashSprite" type="Sprite2D" parent="Turret/Muzzle"]
+visible = false
+material = SubResource("additive_mat")
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="SlowAssembly" type="Node2D" parent="."]
+visible = false
+
+[node name="OuterRingSprite" type="Sprite2D" parent="SlowAssembly"]
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="InnerRingSprite" type="Sprite2D" parent="SlowAssembly"]
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="CoreCrystalSprite" type="Sprite2D" parent="SlowAssembly"]
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
+[node name="PulseRingSprite" type="Sprite2D" parent="SlowAssembly"]
+visible = false
+material = SubResource("additive_mat")
+texture_filter = 4
+scale = Vector2(0.25, 0.25)
+
 [node name="LevelBadge" type="Node2D" parent="."]
-position = Vector2(0, 19)
+z_index = 4
+position = Vector2(0, 21.5)
 
 [node name="Pip1" type="Polygon2D" parent="LevelBadge"]
-position = Vector2(-8, 0)
 color = Color(0.98, 0.82, 0.28, 1)
-polygon = PackedVector2Array(0, -3, 3, 0, 0, 3, -3, 0)
+polygon = PackedVector2Array(0, -2.3, 2.3, 0, 0, 2.3, -2.3, 0)
 
 [node name="Pip2" type="Polygon2D" parent="LevelBadge"]
 visible = false
 color = Color(0.98, 0.82, 0.28, 1)
-polygon = PackedVector2Array(0, -3, 3, 0, 0, 3, -3, 0)
+polygon = PackedVector2Array(0, -2.3, 2.3, 0, 0, 2.3, -2.3, 0)
 
 [node name="Pip3" type="Polygon2D" parent="LevelBadge"]
 visible = false
-position = Vector2(8, 0)
 color = Color(0.98, 0.82, 0.28, 1)
-polygon = PackedVector2Array(0, -3, 3, 0, 0, 3, -3, 0)
+polygon = PackedVector2Array(0, -2.3, 2.3, 0, 0, 2.3, -2.3, 0)
 
 [node name="DetectionArea" type="Area2D" parent="."]
 collision_layer = 0

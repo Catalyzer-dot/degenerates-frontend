@@ -19,6 +19,7 @@ var lifetime_elapsed := 0.0
 const PLAYFIELD_BOUNDS := Rect2(-200.0, -200.0, 1200.0, 1000.0)
 
 @onready var sprite: Polygon2D = $Sprite2D
+@onready var projectile_sprite: Sprite2D = get_node_or_null("ProjectileSprite")
 @onready var glow_halo: Sprite2D = get_node_or_null("GlowHalo")
 @onready var trail_particles: CPUParticles2D = get_node_or_null("TrailParticles")
 @onready var explosion_particles: CPUParticles2D = get_node_or_null("ExplosionParticles")
@@ -47,64 +48,74 @@ func _apply_projectile_theme() -> void:
 
 	match tower_type:
 		"rapid":
-			primary_col = Color(0.984, 0.749, 0.141, 1.0) # #FBBF24 amber-gold
+			primary_col = Color(0.984, 0.749, 0.141, 1.0) # #FBBF24 molten amber
 			trail_ramp.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
 			trail_ramp.colors = PackedColorArray([
-				Color(1.0, 0.97, 0.82, 0.95),
-				Color(0.984, 0.749, 0.141, 0.75),
+				Color(1.0, 0.97, 0.82, 0.9),
+				Color(0.984, 0.749, 0.141, 0.65),
 				Color(0.976, 0.451, 0.086, 0.0)
 			])
 			exp_ramp.offsets = PackedFloat32Array([0.0, 0.35, 0.78, 1.0])
 			exp_ramp.colors = PackedColorArray([
 				Color(1.0, 0.98, 0.88, 1.0),
-				Color(0.984, 0.749, 0.141, 0.92),
-				Color(0.976, 0.451, 0.086, 0.42),
+				Color(0.984, 0.749, 0.141, 0.88),
+				Color(0.976, 0.451, 0.086, 0.38),
 				Color(0.85, 0.25, 0.05, 0.0)
 			])
 		"slow":
-			primary_col = Color(0.404, 0.910, 0.976, 1.0) # #67E8F9 / #A78BFA cryo-violet
+			primary_col = Color(0.404, 0.910, 0.976, 1.0) # #67E8F9 / #A78BFA aurora ice
 			trail_ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
 			trail_ramp.colors = PackedColorArray([
-				Color(0.92, 0.99, 1.0, 0.95),
-				Color(0.404, 0.910, 0.976, 0.78),
-				Color(0.655, 0.545, 0.980, 0.45),
+				Color(0.92, 0.99, 1.0, 0.9),
+				Color(0.404, 0.910, 0.976, 0.7),
+				Color(0.655, 0.545, 0.980, 0.4),
 				Color(0.45, 0.35, 0.92, 0.0)
 			])
 			exp_ramp.offsets = PackedFloat32Array([0.0, 0.32, 0.72, 1.0])
 			exp_ramp.colors = PackedColorArray([
 				Color(0.94, 0.99, 1.0, 1.0),
-				Color(0.404, 0.910, 0.976, 0.92),
-				Color(0.655, 0.545, 0.980, 0.52),
+				Color(0.404, 0.910, 0.976, 0.88),
+				Color(0.655, 0.545, 0.980, 0.48),
 				Color(0.38, 0.28, 0.85, 0.0)
 			])
 		_:
-			primary_col = Color(0.220, 0.741, 0.973, 1.0) # #38BDF8 plasma cyan
+			primary_col = Color(0.220, 0.741, 0.973, 1.0) # #38BDF8 electric cyan
 			trail_ramp.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
 			trail_ramp.colors = PackedColorArray([
-				Color(0.88, 0.97, 1.0, 0.95),
-				Color(0.220, 0.741, 0.973, 0.75),
+				Color(0.88, 0.97, 1.0, 0.9),
+				Color(0.220, 0.741, 0.973, 0.68),
 				Color(0.008, 0.518, 0.780, 0.0)
 			])
 			exp_ramp.offsets = PackedFloat32Array([0.0, 0.32, 0.75, 1.0])
 			exp_ramp.colors = PackedColorArray([
 				Color(0.94, 0.99, 1.0, 1.0),
-				Color(0.220, 0.741, 0.973, 0.92),
-				Color(0.02, 0.45, 0.78, 0.45),
+				Color(0.220, 0.741, 0.973, 0.88),
+				Color(0.02, 0.45, 0.78, 0.4),
 				Color(0.01, 0.3, 0.65, 0.0)
 			])
 
+	if projectile_sprite:
+		projectile_sprite.texture = TowerArtFactory.get_bullet_texture(tower_type)
+		projectile_sprite.scale = Vector2(0.25, 0.25)
 	if sprite:
 		sprite.color = primary_col
 	if glow_halo:
-		glow_halo.modulate = Color(primary_col.r, primary_col.g, primary_col.b, 0.68)
+		glow_halo.modulate = Color(primary_col.r, primary_col.g, primary_col.b, 0.45)
+		match tower_type:
+			"rapid":
+				glow_halo.scale = Vector2(0.64, 0.26)
+			"slow":
+				glow_halo.scale = Vector2(0.48, 0.48)
+			_:
+				glow_halo.scale = Vector2(0.62, 0.38)
 	if trail_particles:
 		trail_particles.color_ramp = trail_ramp
 	if explosion_particles:
 		explosion_particles.color_ramp = exp_ramp
 		if splash_radius > 0.0:
-			explosion_particles.amount = 24
-			explosion_particles.initial_velocity_max = 210.0
-			explosion_particles.scale_amount_max = 0.72
+			explosion_particles.amount = 22
+			explosion_particles.initial_velocity_max = 200.0
+			explosion_particles.scale_amount_max = 0.65
 
 func _physics_process(delta: float) -> void:
 	if has_hit:
@@ -131,6 +142,9 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.RIGHT.rotated(rotation) * speed
 		else:
 			velocity = velocity.normalized() * speed
+
+	if tower_type == "slow" and projectile_sprite:
+		projectile_sprite.rotation = fmod(projectile_sprite.rotation + delta * 6.5, TAU)
 
 	global_position += velocity * delta
 
@@ -192,14 +206,17 @@ func _spawn_explosion_particles() -> void:
 	explosion.global_position = global_position
 	explosion.restart()
 	explosion.emitting = true
+	var exp_ref: WeakRef = weakref(explosion)
 	if explosion.has_signal("finished"):
 		explosion.finished.connect(func():
-			if is_instance_valid(explosion):
-				explosion.queue_free()
+			var node = exp_ref.get_ref()
+			if node and is_instance_valid(node):
+				node.queue_free()
 		)
 	var tree := get_tree()
 	if tree:
 		tree.create_timer(explosion.lifetime + 0.5).timeout.connect(func():
-			if is_instance_valid(explosion):
-				explosion.queue_free()
+			var node = exp_ref.get_ref()
+			if node and is_instance_valid(node):
+				node.queue_free()
 		)

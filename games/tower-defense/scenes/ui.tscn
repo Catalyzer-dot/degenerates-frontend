@@ -772,9 +772,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -280.0
+offset_left = -308.0
 offset_top = -66.0
-offset_right = 280.0
+offset_right = 308.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -786,7 +786,7 @@ theme_override_constants/separation = 8
 alignment = 1
 
 [node name="Tower1Button" type="Button" parent="HudRoot/BottomBar/HBox"]
-custom_minimum_size = Vector2(118, 44)
+custom_minimum_size = Vector2(138, 44)
 layout_mode = 2
 focus_mode = 0
 theme_override_styles/normal = SubResource("btn_normal")
@@ -802,21 +802,30 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 7
-theme_override_constants/margin_top = 5
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 7
-theme_override_constants/margin_bottom = 5
+theme_override_constants/margin_bottom = 4
 
 [node name="CardRow" type="HBoxContainer" parent="HudRoot/BottomBar/HBox/Tower1Button/CardMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 6
 
 [node name="AccentStrip" type="ColorRect" parent="HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow"]
 custom_minimum_size = Vector2(3, 0)
 layout_mode = 2
 mouse_filter = 2
 color = Color(0.22, 0.741, 0.973, 1)
+
+[node name="TowerIcon" type="TextureRect" parent="HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow"]
+texture_filter = 4
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="TextCol" type="VBoxContainer" parent="HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow"]
 layout_mode = 2
@@ -863,7 +872,7 @@ theme_override_font_sizes/font_size = 12
 text = "$50"
 
 [node name="Tower2Button" type="Button" parent="HudRoot/BottomBar/HBox"]
-custom_minimum_size = Vector2(118, 44)
+custom_minimum_size = Vector2(138, 44)
 layout_mode = 2
 focus_mode = 0
 theme_override_styles/normal = SubResource("btn_normal")
@@ -879,21 +888,30 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 7
-theme_override_constants/margin_top = 5
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 7
-theme_override_constants/margin_bottom = 5
+theme_override_constants/margin_bottom = 4
 
 [node name="CardRow" type="HBoxContainer" parent="HudRoot/BottomBar/HBox/Tower2Button/CardMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 6
 
 [node name="AccentStrip" type="ColorRect" parent="HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow"]
 custom_minimum_size = Vector2(3, 0)
 layout_mode = 2
 mouse_filter = 2
 color = Color(0.984, 0.749, 0.141, 1)
+
+[node name="TowerIcon" type="TextureRect" parent="HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow"]
+texture_filter = 4
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="TextCol" type="VBoxContainer" parent="HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow"]
 layout_mode = 2
@@ -940,7 +958,7 @@ theme_override_font_sizes/font_size = 12
 text = "$85"
 
 [node name="Tower3Button" type="Button" parent="HudRoot/BottomBar/HBox"]
-custom_minimum_size = Vector2(118, 44)
+custom_minimum_size = Vector2(138, 44)
 layout_mode = 2
 focus_mode = 0
 theme_override_styles/normal = SubResource("btn_normal")
@@ -956,21 +974,30 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 7
-theme_override_constants/margin_top = 5
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 7
-theme_override_constants/margin_bottom = 5
+theme_override_constants/margin_bottom = 4
 
 [node name="CardRow" type="HBoxContainer" parent="HudRoot/BottomBar/HBox/Tower3Button/CardMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 6
 
 [node name="AccentStrip" type="ColorRect" parent="HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow"]
 custom_minimum_size = Vector2(3, 0)
 layout_mode = 2
 mouse_filter = 2
 color = Color(0.655, 0.545, 0.98, 1)
+
+[node name="TowerIcon" type="TextureRect" parent="HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow"]
+texture_filter = 4
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="TextCol" type="VBoxContainer" parent="HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow"]
 layout_mode = 2
