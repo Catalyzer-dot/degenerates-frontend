@@ -123,7 +123,6 @@ function TowerDefensePage() {
           const total =
             typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : 0
           setProgress({ loaded, total })
-          // 仍有下载进展时刷新超时计时，避免弱网有效下载被误判
           if (loaded > 0) {
             armLoadTimer()
           }
@@ -242,45 +241,19 @@ function TowerDefensePage() {
       <header className={styles.topBar} onClick={(e) => e.stopPropagation()}>
         <div className={styles.topBarLeft}>
           <button type="button" className={styles.backButton} onClick={handleBack}>
-            <ArrowLeft size={15} />
+            <ArrowLeft size={14} />
             <span>返回游乐场</span>
           </button>
 
-          <div className={styles.brandGroup}>
-            <span className={styles.brandTitle}>塔防</span>
-            <span className={styles.engineBadge}>
-              <span className={styles.engineDot} aria-hidden="true" />
-              Godot 4 · WebGL2
-            </span>
-          </div>
-        </div>
-
-        <div className={styles.hotkeyBar} aria-label="快捷键提示">
-          <span className={styles.hotkeyCapsule}>
-            <kbd className={styles.kbd}>A</kbd>
-            <kbd className={styles.kbd}>S</kbd>
-            <kbd className={styles.kbd}>D</kbd>
-            <span>建塔</span>
-          </span>
-          <span className={styles.hotkeyCapsule}>
-            <kbd className={styles.kbd}>Space</kbd>
-            <span>开波</span>
-          </span>
-          <span className={styles.hotkeyCapsule}>
-            <kbd className={styles.kbd}>F</kbd>
-            <span>倍速</span>
-          </span>
-          <span className={styles.hotkeyCapsule}>
-            <kbd className={styles.kbd}>Esc</kbd>
-            <span>取消</span>
-          </span>
+          <span className={styles.titleDivider} aria-hidden="true" />
+          <span className={styles.brandTitle}>深空防线</span>
         </div>
 
         <div className={styles.topBarRight}>
           {bestScore !== null && (
-            <span className={styles.scorePill} title={`个人最高分：${bestScore}`}>
-              <Trophy size={13} />
-              <span>最高 {bestScore.toLocaleString()}</span>
+            <span className={styles.scorePill} title={`个人最高分：${bestScore.toLocaleString()}`}>
+              <Trophy size={12} />
+              <span>{bestScore.toLocaleString()}</span>
             </span>
           )}
 
@@ -292,20 +265,28 @@ function TowerDefensePage() {
             aria-pressed={isMuted}
             title={isMuted ? '取消静音' : '静音'}
           >
-            {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            <span className={styles.btnText}>{isMuted ? '已静音' : '音效'}</span>
+            {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+          </button>
+
+          <button
+            type="button"
+            className={styles.iconButton}
+            onClick={handleRetry}
+            aria-label="重新加载游戏"
+            title="重新加载"
+          >
+            <RotateCw size={14} />
           </button>
 
           <button
             type="button"
             className={styles.iconButton}
             onClick={() => void handleToggleFullscreen()}
-            aria-label={isFullscreen ? '退出全屏' : '全屏游玩'}
+            aria-label={isFullscreen ? '退出全屏' : '全屏沉浸'}
             aria-pressed={isFullscreen}
-            title={isFullscreen ? '退出全屏' : '全屏游玩'}
+            title={isFullscreen ? '退出全屏' : '全屏沉浸'}
           >
-            {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            <span className={styles.btnText}>{isFullscreen ? '退出全屏' : '全屏'}</span>
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
         </div>
       </header>
@@ -331,7 +312,7 @@ function TowerDefensePage() {
           ref={iframeRef}
           className={styles.gameFrame}
           src={gameUrl}
-          title="Tower Defense (Godot 4.3)"
+          title="深空防线 (Godot 4.3)"
           allow="fullscreen"
           allowFullScreen
           onLoad={focusGameFrame}
@@ -354,7 +335,7 @@ function TowerDefensePage() {
                 <span className={styles.engineDot} aria-hidden="true" />
                 <span>GODOT 4.3 · WEBGL2</span>
               </div>
-              <h2 className={styles.overlayTitle}>正在启动塔防战术引擎…</h2>
+              <h2 className={styles.overlayTitle}>正在启动深空防线…</h2>
               <div className={styles.progressHeader}>
                 <span className={styles.progressLabel}>
                   {progressPercent !== null ? '加载 WebAssembly 资源包' : '初始化运行时环境'}

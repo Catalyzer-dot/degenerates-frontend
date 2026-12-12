@@ -13,7 +13,7 @@ const SELL_REFUND_RATIO := 0.7
 
 const TOWER_DEFS := {
 	"basic": {
-		"name": "基础塔",
+		"name": "重炮塔",
 		"role": "远程重炮",
 		"hotkey": "A",
 		"bullet_speed": 450.0,
@@ -26,7 +26,7 @@ const TOWER_DEFS := {
 		]
 	},
 	"rapid": {
-		"name": "快速塔",
+		"name": "速射塔",
 		"role": "高频速射",
 		"hotkey": "S",
 		"bullet_speed": 580.0,
@@ -79,6 +79,7 @@ var enemies_to_spawn: int = 0
 var spawn_interval: float = 1.9
 var spawn_timer: float = 0.0
 var is_fast_forward: bool = false
+var is_user_paused: bool = false
 
 var selected_tower_type: String = ""
 var selected_tower: Node2D = null
@@ -112,6 +113,8 @@ func _ready() -> void:
 
 	_refresh_hud()
 	ui.update_speed(is_fast_forward)
+	if ui and ui.has_method("update_pause_state"):
+		ui.update_pause_state(is_user_paused)
 
 func _is_terminal_state() -> bool:
 	return wave_state == WaveState.GAME_OVER or wave_state == WaveState.VICTORY
@@ -302,6 +305,7 @@ func _trigger_game_over() -> void:
 	shake_timer = 0.0
 	if camera:
 		camera.offset = Vector2.ZERO
+	is_user_paused = false
 	is_fast_forward = false
 	Engine.time_scale = 1.0
 	get_tree().paused = true
@@ -318,6 +322,7 @@ func _trigger_victory() -> void:
 	shake_timer = 0.0
 	if camera:
 		camera.offset = Vector2.ZERO
+	is_user_paused = false
 	is_fast_forward = false
 	Engine.time_scale = 1.0
 	get_tree().paused = true
@@ -342,7 +347,16 @@ func toggle_speed() -> void:
 	Engine.time_scale = 2.0 if is_fast_forward else 1.0
 	ui.update_speed(is_fast_forward)
 
+func toggle_pause() -> void:
+	if _is_terminal_state():
+		return
+	is_user_paused = not is_user_paused
+	get_tree().paused = is_user_paused
+	if ui and ui.has_method("update_pause_state"):
+		ui.update_pause_state(is_user_paused)
+
 func restart_game() -> void:
+	is_user_paused = false
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -377,7 +391,6 @@ func _on_tower_button_pressed(tower_type: String) -> void:
 	_set_slots_build_highlight(true)
 	ui.set_selected_build_type(selected_tower_type)
 	_update_build_preview()
-	ui.show_feedback("已选择%s（$%d），点击地图空位建造，右键/Esc 取消" % [tower_name, cost])
 
 func cancel_build_mode() -> void:
 	selected_tower_type = ""
