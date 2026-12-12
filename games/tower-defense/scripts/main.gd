@@ -102,6 +102,7 @@ var shake_amplitude: float = 4.0
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	TowerArtFactory.prewarm()
 
 	for slot in tower_slots.get_children():
 		if slot.has_signal("slot_clicked"):

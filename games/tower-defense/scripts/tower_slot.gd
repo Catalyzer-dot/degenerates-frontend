@@ -4,12 +4,15 @@ signal slot_clicked(slot)
 signal slot_hovered(slot)
 signal slot_unhovered(slot)
 
+const BASE_SCALE := Vector2(0.25, 0.25)
+
 var occupied := false
 var tower_instance: Node2D = null
 var build_highlighted := false
 var is_hovered := false
 var pulse_phase := 0.0
 
+@onready var slot_visual: Sprite2D = $SlotVisual
 @onready var sprite: Polygon2D = $Sprite2D
 @onready var indicator: Polygon2D = $Indicator
 @onready var icon: Polygon2D = $Icon
@@ -22,9 +25,23 @@ func _ready() -> void:
 	update_visual()
 
 func _process(delta: float) -> void:
+	if not slot_visual:
+		return
 	if not occupied and (build_highlighted or is_hovered):
-		pulse_phase = fmod(pulse_phase + delta * 3.8, TAU)
-		queue_redraw()
+		pulse_phase = fmod(pulse_phase + delta * 3.4, TAU)
+		var pulse := 0.5 + 0.5 * sin(pulse_phase)
+		if build_highlighted and is_hovered:
+			slot_visual.modulate.a = 1.0
+			slot_visual.scale = BASE_SCALE * (1.03 + 0.025 * pulse)
+		elif build_highlighted:
+			slot_visual.modulate.a = 0.80 + 0.20 * pulse
+			slot_visual.scale = BASE_SCALE * (1.0 + 0.025 * pulse)
+		else:
+			slot_visual.modulate.a = 0.92 + 0.08 * pulse
+			slot_visual.scale = BASE_SCALE * 1.02
+	else:
+		slot_visual.modulate.a = 1.0
+		slot_visual.scale = BASE_SCALE
 
 func _on_input_event(_viewport, event, _shape_idx) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -57,66 +74,18 @@ func release() -> void:
 	update_visual()
 
 func update_visual() -> void:
-	if not is_node_ready():
+	if not is_node_ready() or not slot_visual:
 		return
-	queue_redraw()
-
-func _draw() -> void:
-	var pulse := 0.5 + 0.5 * sin(pulse_phase)
-	var pad_pts := PackedVector2Array([
-		Vector2(-18, -24), Vector2(18, -24),
-		Vector2(24, -18), Vector2(24, 18),
-		Vector2(18, 24), Vector2(-18, 24),
-		Vector2(-24, 18), Vector2(-24, -18)
-	])
-	var closed_pad := PackedVector2Array(pad_pts)
-	closed_pad.append(pad_pts[0])
-
+	var state := "idle"
 	if occupied:
-		# Recessed obsidian socket beneath deployed tower
-		draw_colored_polygon(pad_pts, Color(0.05, 0.068, 0.105, 0.72))
-		draw_polyline(closed_pad, Color(0.22, 0.45, 0.62, 0.25), 1.0, true)
-		return
-
-	var base_fill := Color(0.068, 0.095, 0.155, 0.88)
-	var edge_col := Color(0.22, 0.74, 0.97, 0.34)
-	var corner_col := Color(0.22, 0.74, 0.97, 0.62)
-	var cross_col := Color(0.55, 0.86, 0.98, 0.45)
-
-	if build_highlighted and is_hovered:
-		base_fill = Color(0.08, 0.20, 0.24, 0.95)
-		edge_col = Color(0.18, 0.83, 0.75, 0.92)
-		corner_col = Color(0.55, 0.99, 0.92, 1.0)
-		cross_col = Color(0.65, 1.0, 0.94, 0.95)
+		state = "occupied"
+	elif build_highlighted and is_hovered:
+		state = "build_hover"
 	elif build_highlighted:
-		base_fill = Color(0.075, 0.145, 0.205, 0.92)
-		edge_col = Color(0.18, 0.83, 0.75, 0.55 + 0.32 * pulse)
-		corner_col = Color(0.36, 0.92, 0.86, 0.78 + 0.2 * pulse)
-		cross_col = Color(0.45, 0.94, 0.88, 0.68 + 0.22 * pulse)
+		state = "build"
 	elif is_hovered:
-		base_fill = Color(0.09, 0.135, 0.21, 0.92)
-		edge_col = Color(0.35, 0.82, 0.98, 0.68)
-		corner_col = Color(0.62, 0.90, 1.0, 0.9)
-		cross_col = Color(0.72, 0.94, 1.0, 0.75)
+		state = "hover"
 
-	# Chamfered octagonal tech foundation
-	draw_colored_polygon(pad_pts, base_fill)
-	draw_polyline(closed_pad, edge_col, 1.3, true)
-
-	# Subtle inner recessed circle
-	draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 24, Color(edge_col.r, edge_col.g, edge_col.b, edge_col.a * 0.55), 1.0, true)
-
-	# Four-corner tactical crosshair brackets
-	var b := 21.0
-	var arm := 7.0
-	for sx: float in [-1.0, 1.0]:
-		for sy: float in [-1.0, 1.0]:
-			var cx: float = sx * b
-			var cy: float = sy * b
-			draw_line(Vector2(cx, cy), Vector2(cx - sx * arm, cy), corner_col, 1.8, true)
-			draw_line(Vector2(cx, cy), Vector2(cx, cy - sy * arm), corner_col, 1.8, true)
-
-	# Center precision '+' deployment crosshair
-	draw_line(Vector2(-7.0, 0.0), Vector2(7.0, 0.0), cross_col, 1.6, true)
-	draw_line(Vector2(0.0, -7.0), Vector2(0.0, 7.0), cross_col, 1.6, true)
-	draw_circle(Vector2.ZERO, 1.8, corner_col)
+	slot_visual.texture = TowerArtFactory.get_slot_texture(state)
+	slot_visual.scale = BASE_SCALE
+	slot_visual.modulate = Color(1.0, 1.0, 1.0, 1.0)

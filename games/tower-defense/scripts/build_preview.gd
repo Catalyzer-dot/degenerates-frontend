@@ -24,11 +24,19 @@ func _draw() -> void:
 	if not active:
 		return
 
-	var ring_col := Color(0.176, 0.831, 0.749, 0.88) if can_afford else Color(0.984, 0.443, 0.522, 0.90)
-	var fill_col := Color(0.176, 0.831, 0.749, 0.09) if can_afford else Color(0.957, 0.247, 0.369, 0.11)
-	if can_afford and tower_type == "basic":
-		ring_col = Color(0.220, 0.741, 0.973, 0.88)
-		fill_col = Color(0.220, 0.741, 0.973, 0.09)
+	var ring_col := Color(0.176, 0.831, 0.749, 0.85) if can_afford else Color(0.984, 0.443, 0.522, 0.88)
+	var fill_col := Color(0.176, 0.831, 0.749, 0.075) if can_afford else Color(0.957, 0.247, 0.369, 0.10)
+	if can_afford:
+		match tower_type:
+			"rapid":
+				ring_col = Color(0.984, 0.749, 0.141, 0.86)
+				fill_col = Color(0.984, 0.749, 0.141, 0.07)
+			"slow":
+				ring_col = Color(0.655, 0.545, 0.980, 0.86)
+				fill_col = Color(0.404, 0.910, 0.976, 0.07)
+			_:
+				ring_col = Color(0.220, 0.741, 0.973, 0.86)
+				fill_col = Color(0.220, 0.741, 0.973, 0.075)
 
 	# Translucent range area fill
 	draw_circle(preview_pos, preview_range, fill_col)
@@ -39,15 +47,19 @@ func _draw() -> void:
 	for i in range(segments):
 		var a0 := dash_phase + float(i) * step
 		var a1 := a0 + step * 0.56
-		draw_arc(preview_pos, preview_range, a0, a1, 4, ring_col, 2.0, true)
+		draw_arc(preview_pos, preview_range, a0, a1, 4, ring_col, 1.8, true)
 
 	# Cardinal calibration ticks
 	for i in range(4):
 		var a := float(i) * PI * 0.5
-		var p1 := preview_pos + Vector2(cos(a), sin(a)) * (preview_range - 6.0)
-		var p2 := preview_pos + Vector2(cos(a), sin(a)) * (preview_range + 5.0)
-		draw_line(p1, p2, ring_col, 2.0, true)
+		var p1 := preview_pos + Vector2(cos(a), sin(a)) * (preview_range - 5.0)
+		var p2 := preview_pos + Vector2(cos(a), sin(a)) * (preview_range + 4.0)
+		draw_line(p1, p2, ring_col, 1.8, true)
 
-	# Subtle ghost base silhouette at slot
-	draw_arc(preview_pos, 20.0, 0.0, TAU, 24, ring_col, 1.8, true)
-	draw_circle(preview_pos, 5.0, Color(ring_col.r, ring_col.g, ring_col.b, 0.65))
+	# Translucent holographic ghost preview of the selected turret
+	var ghost_tex := TowerArtFactory.get_ui_icon_texture(tower_type)
+	if ghost_tex:
+		var ghost_rect := Rect2(preview_pos - Vector2(24.0, 24.0), Vector2(48.0, 48.0))
+		var tint := Color(1.0, 1.0, 1.0, 0.58) if can_afford else Color(1.0, 0.45, 0.52, 0.55)
+		draw_texture_rect(ghost_tex, ghost_rect, false, tint)
+	draw_arc(preview_pos, 22.0, 0.0, TAU, 32, Color(ring_col.r, ring_col.g, ring_col.b, 0.72), 1.3, true)

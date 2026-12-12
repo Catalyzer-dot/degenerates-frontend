@@ -31,14 +31,17 @@ const COLOR_TEXT_LIGHT := Color(0.92, 0.96, 1.0, 1.0)
 @onready var start_primary_label: Label = $HudRoot/BottomBar/HBox/StartButton/StartContent/PrimaryLabel
 @onready var start_sub_label: Label = $HudRoot/BottomBar/HBox/StartButton/StartContent/SubLabel
 
+@onready var tower1_icon: TextureRect = $HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow/TowerIcon
 @onready var tower1_name: Label = $HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow/TextCol/HeaderRow/NameLabel
 @onready var tower1_key: Label = $HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow/TextCol/HeaderRow/KeyBadge/KeyLabel
 @onready var tower1_cost: Label = $HudRoot/BottomBar/HBox/Tower1Button/CardMargin/CardRow/TextCol/CostLabel
 
+@onready var tower2_icon: TextureRect = $HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow/TowerIcon
 @onready var tower2_name: Label = $HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow/TextCol/HeaderRow/NameLabel
 @onready var tower2_key: Label = $HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow/TextCol/HeaderRow/KeyBadge/KeyLabel
 @onready var tower2_cost: Label = $HudRoot/BottomBar/HBox/Tower2Button/CardMargin/CardRow/TextCol/CostLabel
 
+@onready var tower3_icon: TextureRect = $HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow/TowerIcon
 @onready var tower3_name: Label = $HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow/TextCol/HeaderRow/NameLabel
 @onready var tower3_key: Label = $HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow/TextCol/HeaderRow/KeyBadge/KeyLabel
 @onready var tower3_cost: Label = $HudRoot/BottomBar/HBox/Tower3Button/CardMargin/CardRow/TextCol/CostLabel
@@ -133,6 +136,14 @@ func _ready() -> void:
 	_lives_dot_danger = StyleBoxFlat.new()
 	_lives_dot_danger.bg_color = COLOR_CORAL
 	_lives_dot_danger.set_corner_radius_all(4)
+
+	# 嵌入由全局静态纹理工厂烘焙的 32x32 极简高清微缩炮塔图标
+	if tower1_icon:
+		tower1_icon.texture = TowerArtFactory.get_ui_icon_texture("basic")
+	if tower2_icon:
+		tower2_icon.texture = TowerArtFactory.get_ui_icon_texture("rapid")
+	if tower3_icon:
+		tower3_icon.texture = TowerArtFactory.get_ui_icon_texture("slow")
 
 	# 同步造塔卡价格标签（严格跟随 main.gd 数值常量）
 	var main = get_parent()
@@ -298,9 +309,9 @@ func update_build_buttons(money: int, selected_type: String, is_terminal: bool) 
 	var c2: int = main.get_tower_build_cost("rapid") if main and main.has_method("get_tower_build_cost") else 85
 	var c3: int = main.get_tower_build_cost("slow") if main and main.has_method("get_tower_build_cost") else 75
 
-	_sync_tower_card(tower1_button, tower1_name, tower1_key, tower1_cost, "basic", money >= c1, is_terminal, selected_type == "basic", COLOR_CYAN)
-	_sync_tower_card(tower2_button, tower2_name, tower2_key, tower2_cost, "rapid", money >= c2, is_terminal, selected_type == "rapid", COLOR_GOLD)
-	_sync_tower_card(tower3_button, tower3_name, tower3_key, tower3_cost, "slow", money >= c3, is_terminal, selected_type == "slow", COLOR_VIOLET)
+	_sync_tower_card(tower1_button, tower1_icon, tower1_name, tower1_key, tower1_cost, "basic", money >= c1, is_terminal, selected_type == "basic", COLOR_CYAN)
+	_sync_tower_card(tower2_button, tower2_icon, tower2_name, tower2_key, tower2_cost, "rapid", money >= c2, is_terminal, selected_type == "rapid", COLOR_GOLD)
+	_sync_tower_card(tower3_button, tower3_icon, tower3_name, tower3_key, tower3_cost, "slow", money >= c3, is_terminal, selected_type == "slow", COLOR_VIOLET)
 	build_hint_panel.visible = (selected_type != "" and not is_terminal)
 
 func set_selected_build_type(selected_type: String) -> void:
@@ -310,6 +321,7 @@ func set_selected_build_type(selected_type: String) -> void:
 
 func _sync_tower_card(
 	btn: Button,
+	icon_rect: TextureRect,
 	name_lbl: Label,
 	key_lbl: Label,
 	cost_lbl: Label,
@@ -322,6 +334,8 @@ func _sync_tower_card(
 	btn.disabled = is_terminal or not can_afford
 	if is_selected and _card_selected_styles.has(tower_type):
 		btn.add_theme_stylebox_override("normal", _card_selected_styles[tower_type])
+		if icon_rect:
+			icon_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		name_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
 		key_lbl.add_theme_color_override("font_color", accent)
 		cost_lbl.add_theme_color_override("font_color", COLOR_GOLD)
@@ -329,14 +343,20 @@ func _sync_tower_card(
 		if _btn_normal_style:
 			btn.add_theme_stylebox_override("normal", _btn_normal_style)
 		if is_terminal:
+			if icon_rect:
+				icon_rect.modulate = Color(0.65, 0.70, 0.78, 0.45)
 			name_lbl.add_theme_color_override("font_color", Color(0.5, 0.56, 0.64, 0.65))
 			key_lbl.add_theme_color_override("font_color", Color(0.42, 0.48, 0.56, 0.6))
 			cost_lbl.add_theme_color_override("font_color", Color(0.5, 0.54, 0.6, 0.65))
 		elif not can_afford:
+			if icon_rect:
+				icon_rect.modulate = Color(0.75, 0.78, 0.85, 0.55)
 			name_lbl.add_theme_color_override("font_color", Color(0.62, 0.68, 0.76, 0.72))
 			key_lbl.add_theme_color_override("font_color", Color(0.48, 0.54, 0.62, 0.65))
 			cost_lbl.add_theme_color_override("font_color", Color(0.957, 0.34, 0.44, 0.88))
 		else:
+			if icon_rect:
+				icon_rect.modulate = Color(1.0, 1.0, 1.0, 0.96)
 			name_lbl.add_theme_color_override("font_color", COLOR_TEXT_LIGHT)
 			key_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.90, 1.0))
 			cost_lbl.add_theme_color_override("font_color", COLOR_GOLD)
